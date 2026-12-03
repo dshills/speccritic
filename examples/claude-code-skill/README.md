@@ -25,9 +25,9 @@ When active, Claude Code will:
    ```
 3. **Model + API key** exported in the shell that runs Claude Code:
    ```sh
-   export SPECCRITIC_LLM_PROVIDER=openai      # the skill's default; or anthropic, gemini
+   export SPECCRITIC_LLM_PROVIDER=openai      # the skill's default; or anthropic, gemini, openrouter
    export SPECCRITIC_LLM_MODEL=gpt-6.1-sol
-   export OPENAI_API_KEY=...                  # or ANTHROPIC_API_KEY / GEMINI_API_KEY
+   export OPENAI_API_KEY=...                  # or ANTHROPIC_API_KEY / GEMINI_API_KEY / OPENROUTER_API_KEY
    ```
 
 ## Install

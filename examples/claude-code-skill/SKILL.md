@@ -53,7 +53,19 @@ export ANTHROPIC_API_KEY=...
 export SPECCRITIC_LLM_PROVIDER=gemini
 export SPECCRITIC_LLM_MODEL=gemini-3.8-flash
 export GEMINI_API_KEY=...
+
+export SPECCRITIC_LLM_PROVIDER=openrouter
+export SPECCRITIC_LLM_MODEL=anthropic/claude-opus-5.5
+export OPENROUTER_API_KEY=...
 ```
+
+OpenRouter reaches many vendors' models with one key. Use it when the user asks for OpenRouter, or for a model the other providers do not offer:
+
+- Model ids name the vendor: `openai/gpt-6.1-sol`, `anthropic/claude-opus-5.5`, `google/...`. Note the dots in OpenRouter's Claude ids (`claude-opus-5.5`, not `claude-opus-5-5`).
+- A model id containing `/` selects OpenRouter by itself: `--llm-model anthropic/claude-opus-5.5` needs no `--llm-provider`.
+- Without a model, OpenRouter defaults to `openai/gpt-6.1-sol`.
+- Variants such as `:nitro` are part of the id. Never use a `:batch` id; it is for OpenRouter's batch API and fails for reviews.
+- `meta.model` names the model that answered, as `openrouter:<vendor>/<model>`.
 
 Do **not** use the old `SPECCRITIC_MODEL=provider:model` form. Current builds ignore it and fall back to the built-in default; with `--offline` they exit with code 3.
 
@@ -439,7 +451,7 @@ Avoid editing unrelated sections just to quiet a finding. Preserve the audit tra
 | `0` | Command succeeded and verdict is below `--fail-on` threshold | Proceed according to verdict |
 | `2` | Verdict meets `--fail-on` threshold | Block; refine spec |
 | `3` | Input/configuration error, required convergence failure, or required completion patch failure | Fix configuration/spec loop |
-| `4` | Provider error. Rate limits, overloads and dropped connections were already retried | Check API key, provider, model, network; after a rate limit, wait before retrying |
+| `4` | Provider error. Rate limits, overloads and dropped connections were already retried | Check API key, provider, model, network; after a rate limit, wait before retrying. On OpenRouter, "Insufficient credits" means the account needs topping up: tell the user |
 | `5` | Model output failed schema validation after retry | Retry once, then report to user |
 
 For CI or scripted gates:
