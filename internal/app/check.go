@@ -584,6 +584,7 @@ func usageMeta(t llm.Totals) *schema.UsageMeta {
 		OutputTokens:        t.OutputTokens,
 		CacheReadTokens:     t.CacheReadTokens,
 		CacheWriteTokens:    t.CacheWriteTokens,
+		CostUSD:             t.CostUSD,
 		CallDurationMS:      t.CallDuration.Milliseconds(),
 		WallDurationMS:      t.WallDuration.Milliseconds(),
 	}
@@ -600,6 +601,9 @@ func logUsage(w io.Writer, verbose bool, t llm.Totals) {
 		t.InputTokens, t.CacheReadTokens, t.CacheWriteTokens, t.OutputTokens,
 		t.CallDuration.Round(time.Millisecond), t.WallDuration.Round(time.Millisecond),
 	)
+	if t.CostUSD > 0 {
+		logVerbose(w, verbose, "LLM cost: $%.4f, as reported by the provider", t.CostUSD)
+	}
 }
 
 func (c *Checker) applyConvergence(req CheckRequest, report *schema.Report, coverage convergence.ReviewCoverage, errw io.Writer) error {

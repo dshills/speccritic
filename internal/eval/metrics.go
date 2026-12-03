@@ -109,15 +109,18 @@ type UnmatchedFinding struct {
 
 // UsageStats totals what the graded reviews used.
 type UsageStats struct {
-	Calls             int   `json:"calls"`
-	RepairCalls       int   `json:"repair_calls"`
-	ContinuationCalls int   `json:"continuation_calls"`
-	InputTokens       int   `json:"input_tokens"`
-	OutputTokens      int   `json:"output_tokens"`
-	CacheReadTokens   int   `json:"cache_read_tokens"`
-	CacheWriteTokens  int   `json:"cache_write_tokens"`
-	DroppedFindings   int   `json:"dropped_findings"`
-	WallMS            int64 `json:"wall_ms"`
+	Calls             int `json:"calls"`
+	RepairCalls       int `json:"repair_calls"`
+	ContinuationCalls int `json:"continuation_calls"`
+	InputTokens       int `json:"input_tokens"`
+	OutputTokens      int `json:"output_tokens"`
+	CacheReadTokens   int `json:"cache_read_tokens"`
+	CacheWriteTokens  int `json:"cache_write_tokens"`
+	// CostUSD is the provider-reported cost; zero when the provider reports
+	// none.
+	CostUSD         float64 `json:"cost_usd,omitempty"`
+	DroppedFindings int     `json:"dropped_findings"`
+	WallMS          int64   `json:"wall_ms"`
 }
 
 // Summary is the outcome of an eval run.
@@ -205,6 +208,7 @@ func Summarize(results []RunResult, errs []RunError) Summary {
 			s.Usage.OutputTokens += r.Usage.OutputTokens
 			s.Usage.CacheReadTokens += r.Usage.CacheReadTokens
 			s.Usage.CacheWriteTokens += r.Usage.CacheWriteTokens
+			s.Usage.CostUSD += r.Usage.CostUSD
 		}
 		s.Usage.DroppedFindings += r.DroppedFindings
 		s.Usage.WallMS += r.WallMS

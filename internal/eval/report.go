@@ -81,6 +81,9 @@ func (s Summary) Markdown() string {
 	per("Cache-write tokens", int64(s.Usage.CacheWriteTokens))
 	per("Output tokens", int64(s.Usage.OutputTokens))
 	per("Findings dropped as invalid", int64(s.Usage.DroppedFindings))
+	if s.Usage.CostUSD > 0 {
+		fmt.Fprintf(&b, "| Cost in US dollars, as the provider reported it | %.4f | %.4f |\n", s.Usage.CostUSD, mean(s.Usage.CostUSD))
+	}
 	seconds := float64(s.Usage.WallMS) / 1000
 	fmt.Fprintf(&b, "| Wall-clock seconds | %.1f | %.1f |\n", seconds, mean(seconds))
 

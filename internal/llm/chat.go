@@ -170,6 +170,9 @@ type chatResponse struct {
 			// the cache explicitly.
 			CacheWriteTokens int `json:"cache_write_tokens"`
 		} `json:"prompt_tokens_details"`
+		// Cost is what OpenRouter charged for the call, in credits, which
+		// are US dollars.
+		Cost float64 `json:"cost"`
 	} `json:"usage"`
 	Error *chatError `json:"error"`
 }
@@ -184,6 +187,7 @@ func (r chatResponse) usage() Usage {
 		OutputTokens:     r.Usage.CompletionTokens,
 		CacheReadTokens:  cached,
 		CacheWriteTokens: written,
+		CostUSD:          r.Usage.Cost,
 	}
 }
 

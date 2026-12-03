@@ -37,7 +37,7 @@ func finding(defect string, severity schema.Severity, category schema.Category, 
 }
 
 func TestSummarize(t *testing.T) {
-	usage := &schema.UsageMeta{Calls: 2, RepairCalls: 1, InputTokens: 100, OutputTokens: 50, CacheReadTokens: 10, CacheWriteTokens: 5}
+	usage := &schema.UsageMeta{Calls: 2, RepairCalls: 1, InputTokens: 100, OutputTokens: 50, CacheReadTokens: 10, CacheWriteTokens: 5, CostUSD: 0.0125}
 	seeded := func(rep int, verdict schema.Verdict, defects []DefectGrade, findings ...Finding) RunResult {
 		return RunResult{Case: "demo-seeded", Base: "demo", Variant: VariantSeeded, Rep: rep, Model: "fake:m", Verdict: verdict, Grade: Grade{Defects: defects, Findings: findings}, Usage: usage, WallMS: 2000}
 	}
@@ -106,7 +106,7 @@ func TestSummarize(t *testing.T) {
 	check("contradiction precision", byCategory[contradiction].Precision, 1, 2)
 	check("ambiguous precision", byCategory[schema.CategoryAmbiguousBehavior].Precision, 1, 1)
 
-	if s.Usage.Calls != 4 || s.Usage.RepairCalls != 2 || s.Usage.InputTokens != 200 || s.Usage.OutputTokens != 100 || s.Usage.WallMS != 6000 {
+	if s.Usage.Calls != 4 || s.Usage.RepairCalls != 2 || s.Usage.InputTokens != 200 || s.Usage.OutputTokens != 100 || s.Usage.WallMS != 6000 || s.Usage.CostUSD != 0.025 {
 		t.Errorf("usage = %+v", s.Usage)
 	}
 	if len(s.Unmatched) != 3 {
@@ -120,7 +120,7 @@ func TestSummarize(t *testing.T) {
 	}
 
 	md := s.Markdown()
-	for _, want := range []string{"Defects found | 3/4", "Runs that reported a CRITICAL | 1/2", "| demo | b | MISSING_FAILURE_MODE | CRITICAL | 1/2 |", "errors.jsonl", "match no label"} {
+	for _, want := range []string{"Defects found | 3/4", "Runs that reported a CRITICAL | 1/2", "| demo | b | MISSING_FAILURE_MODE | CRITICAL | 1/2 |", "errors.jsonl", "match no label", "Cost in US dollars, as the provider reported it | 0.0250 | 0.0063"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown summary is missing %q:\n%s", want, md)
 		}

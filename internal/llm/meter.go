@@ -82,6 +82,7 @@ func (m *Meter) Complete(ctx context.Context, req *Request) (*Response, error) {
 		m.totals.OutputTokens += resp.Usage.OutputTokens
 		m.totals.CacheReadTokens += resp.Usage.CacheReadTokens
 		m.totals.CacheWriteTokens += resp.Usage.CacheWriteTokens
+		m.totals.CostUSD += resp.Usage.CostUSD
 	}
 	return resp, err
 }

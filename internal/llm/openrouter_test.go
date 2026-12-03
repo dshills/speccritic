@@ -48,7 +48,7 @@ func openrouterRequest() *Request {
 }
 
 func TestOpenRouterComplete_OpenAIModel(t *testing.T) {
-	bodies := openrouterServer(t, `{"model":"openai/gpt-6.1-sol","choices":[{"message":{"role":"assistant","content":"{}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1000,"completion_tokens":50,"prompt_tokens_details":{"cached_tokens":600}}}`)
+	bodies := openrouterServer(t, `{"model":"openai/gpt-6.1-sol","choices":[{"message":{"role":"assistant","content":"{}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1000,"completion_tokens":50,"prompt_tokens_details":{"cached_tokens":600},"cost":0.00125}}`)
 
 	p := &openrouterProvider{model: "openai/gpt-6.1-sol", apiKey: "or-key"}
 	resp, err := p.Complete(context.Background(), openrouterRequest())
@@ -83,7 +83,7 @@ func TestOpenRouterComplete_OpenAIModel(t *testing.T) {
 	if resp.Model != "openrouter:openai/gpt-6.1-sol" || !resp.SchemaEnforced {
 		t.Errorf("response = %+v", resp)
 	}
-	if resp.Usage != (Usage{InputTokens: 400, OutputTokens: 50, CacheReadTokens: 600}) {
+	if resp.Usage != (Usage{InputTokens: 400, OutputTokens: 50, CacheReadTokens: 600, CostUSD: 0.00125}) {
 		t.Errorf("usage = %+v", resp.Usage)
 	}
 }

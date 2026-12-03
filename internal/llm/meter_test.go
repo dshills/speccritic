@@ -21,7 +21,7 @@ func (p *usageProvider) Complete(_ context.Context, req *Request) (*Response, er
 	return &Response{
 		Content:   "{}",
 		Truncated: req.Attempt == AttemptContinuation,
-		Usage:     Usage{InputTokens: 100, OutputTokens: 20, CacheReadTokens: 7, CacheWriteTokens: 3},
+		Usage:     Usage{InputTokens: 100, OutputTokens: 20, CacheReadTokens: 7, CacheWriteTokens: 3, CostUSD: 0.25},
 	}, nil
 }
 
@@ -36,7 +36,7 @@ func TestMeter_TotalsCallsByAttempt(t *testing.T) {
 	if got.Calls != 4 || got.RepairCalls != 1 || got.ContinuationCalls != 1 || got.TruncatedResponses != 1 {
 		t.Errorf("calls=%d repair=%d continuation=%d truncated=%d, want 4/1/1/1", got.Calls, got.RepairCalls, got.ContinuationCalls, got.TruncatedResponses)
 	}
-	want := Usage{InputTokens: 400, OutputTokens: 80, CacheReadTokens: 28, CacheWriteTokens: 12}
+	want := Usage{InputTokens: 400, OutputTokens: 80, CacheReadTokens: 28, CacheWriteTokens: 12, CostUSD: 1}
 	if got.Usage != want {
 		t.Errorf("usage = %+v, want %+v", got.Usage, want)
 	}

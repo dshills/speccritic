@@ -88,6 +88,9 @@ type UsageMeta struct {
 	OutputTokens     int `json:"output_tokens"`
 	CacheReadTokens  int `json:"cache_read_tokens"`
 	CacheWriteTokens int `json:"cache_write_tokens"`
+	// CostUSD is what the provider reported the calls cost, in US dollars.
+	// Only OpenRouter reports cost; the field is omitted otherwise.
+	CostUSD float64 `json:"cost_usd,omitempty"`
 	// CallDurationMS adds up the time spent inside calls; with concurrent
 	// chunk calls it exceeds WallDurationMS, which runs from the start of the
 	// first call to the end of the last.

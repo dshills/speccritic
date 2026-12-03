@@ -89,6 +89,9 @@ type Usage struct {
 	CacheReadTokens int
 	// CacheWriteTokens counts prompt tokens written to the prompt cache.
 	CacheWriteTokens int
+	// CostUSD is what the provider says the call cost, in US dollars. Only
+	// OpenRouter reports it; it is zero for the others.
+	CostUSD float64
 }
 
 // effortLevels are the reasoning effort names any supported provider accepts.

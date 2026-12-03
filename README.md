@@ -707,6 +707,7 @@ Every review that calls the LLM reports what it used in `meta.usage`, so a calle
 - `calls` counts every request, including `repair_calls` (a response with nothing usable was regenerated) and `continuation_calls` (the rest of a cut-off response was requested).
 - The three input counts do not overlap: `input_tokens` excludes tokens read from or written to the provider's prompt cache. A `cache_read_tokens` of zero across repeated runs means the cache is not being hit.
 - `call_duration_ms` adds up the time spent inside calls; `wall_duration_ms` is the elapsed time from the first call to the last. Concurrent chunk calls make the first larger than the second.
+- `cost_usd` is what the provider says the calls cost, in US dollars. Only OpenRouter reports it, so the field is absent for the other providers. The accuracy eval adds it up per run.
 - Token counts are zero when the provider does not report usage. The field is omitted when a review makes no LLM call, such as `--preflight-mode only`, an incremental rerun served entirely from reuse, or a review served from the cache.
 
 `--verbose` prints the same totals as one line on stderr, including when the review fails.
