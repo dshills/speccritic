@@ -126,7 +126,7 @@ On 2026-12-03 every case was run 3 times (24 reviews) with each of several cheap
 | `google/gemini-3.1-flash-lite` | $0.25 / $1.50 | 37/72 (51%) | 24/60 (40%) | 4/12 (33%) | 20/24 (83%) | 0 | 0.0032 | 4 |
 | `openai/gpt-6-luna` | $0.10 / $0.50 | 55/72 (76%) | 42/60 (70%) | 6/12 (50%) | 18/24 (75%) | 0 | 0.0025 | 30 |
 | `openai/gpt-oss-120b` | $0.03 / $0.19 | 46/72 (64%) | 33/60 (55%) | 8/12 (67%) | 16/24 (67%) | 0 | 0.0018 | 19 |
-| `qwen/qwen3.8-flash` | $0.15 / $0.47 | pending | | | | | | 7 to 10 minutes |
+| `qwen/qwen3.8-flash` | $0.15 / $0.47 | 40/42 (95%) | 22/35 (63%) | 1/8 (13%) | 14/15 (93%) | 9 | 0.0170 | 404 |
 
 What the numbers say:
 
@@ -134,6 +134,7 @@ What the numbers say:
 - **`deepseek/deepseek-v4.1-flash` is the best cheap choice**, at about 15% of the baseline's cost. It finds as many defects and gets the expected verdict 92% of the time. It rates fewer real blockers CRITICAL, so a spec that should fail can occasionally pass, and it failed 2 of 12 clean specs.
 - **`anthropic/claude-haiku-5.5` finds the most defects** and rates severity as well as the baseline, but it failed 5 of 12 clean specs. It suits a review that a person reads more than an automatic gate.
 - **`z-ai/glm-5.3-flash` raised the fewest false alarms of the cheap models** but rated many blockers below CRITICAL, and one review failed because its response broke off mid-JSON.
+- **`qwen/qwen3.8-flash` is not usable**: 9 of 24 reviews failed (5 responses broke off mid-JSON, 3 ran past the 10-minute limit, 1 was unparseable), it averaged almost 7 minutes a review, and its repair calls made it the most expensive of the cheap models. Its rates cover only the 15 reviews that finished.
 - **`openai/gpt-6-luna`, `openai/gpt-oss-120b` and `google/gemini-3.1-flash-lite` miss too much** to be used as the gate. Flash Lite is by far the fastest.
 
 With 12 clean runs per model, the false-alarm rates are wide: a difference of one or two runs is within noise. The results directories were not kept; rerun a model with `make eval EVAL_FLAGS="--llm-provider openrouter --llm-model <id>"`.
