@@ -135,7 +135,7 @@ func newCheckCmd() *cobra.Command {
 	f.StringVar(&flags.failOn, "fail-on", "", "Exit 2 if verdict >= this level (VALID_WITH_GAPS or INVALID)")
 	f.StringVar(&flags.severityThreshold, "severity-threshold", "info", "Minimum severity to emit: info, warn, or critical")
 	f.StringVar(&flags.patchOut, "patch-out", "", "Write suggested patches in diff-match-patch format to this file")
-	f.StringVar(&flags.llmProvider, "llm-provider", "", "LLM provider override: anthropic, openai, or gemini")
+	f.StringVar(&flags.llmProvider, "llm-provider", "", "LLM provider override: anthropic, openai, gemini, or openrouter")
 	f.StringVar(&flags.llmModel, "llm-model", "", "LLM model override")
 	// Current models do not accept a sampling temperature, so none is sent.
 	// The flag is still parsed so existing invocations keep working.

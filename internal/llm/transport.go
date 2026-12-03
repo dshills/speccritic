@@ -80,14 +80,22 @@ func postJSON(ctx context.Context, url string, headers map[string]string, body [
 			result.Status, result.Body = status, respBody
 			return result, nil
 		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return result, ctx.Err()
-		case <-timer.C:
+		if err := sleepCtx(ctx, wait); err != nil {
+			return result, err
 		}
 		result.Retries++
+	}
+}
+
+// sleepCtx waits for d, or returns early with the context's error.
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
 	}
 }
 

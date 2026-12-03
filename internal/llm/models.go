@@ -8,19 +8,22 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 )
 
 var (
-	openaiModelsAPIURL    = "https://api.openai.com/v1/models"
-	anthropicModelsAPIURL = "https://api.anthropic.com/v1/models"
-	geminiModelsAPIURL    = "https://generativelanguage.googleapis.com/v1beta/models"
+	openaiModelsAPIURL     = "https://api.openai.com/v1/models"
+	anthropicModelsAPIURL  = "https://api.anthropic.com/v1/models"
+	geminiModelsAPIURL     = "https://generativelanguage.googleapis.com/v1beta/models"
+	openrouterModelsAPIURL = "https://openrouter.ai/api/v1/models"
 )
 
-func SetOpenAIModelsAPIURL(u string)    { openaiModelsAPIURL = u }
-func SetAnthropicModelsAPIURL(u string) { anthropicModelsAPIURL = u }
-func SetGeminiModelsAPIURL(u string)    { geminiModelsAPIURL = u }
+func SetOpenAIModelsAPIURL(u string)     { openaiModelsAPIURL = u }
+func SetAnthropicModelsAPIURL(u string)  { anthropicModelsAPIURL = u }
+func SetGeminiModelsAPIURL(u string)     { geminiModelsAPIURL = u }
+func SetOpenRouterModelsAPIURL(u string) { openrouterModelsAPIURL = u }
 
 func OpenAIModelsAPIURLForTest() string { return openaiModelsAPIURL }
 
@@ -47,6 +50,8 @@ func ListModels(ctx context.Context, provider string) ([]ModelInfo, error) {
 		return listOpenAIModels(ctx)
 	case "gemini":
 		return listGeminiModels(ctx)
+	case "openrouter":
+		return listOpenRouterModels(ctx)
 	default:
 		return nil, fmt.Errorf("unknown provider %q", provider)
 	}
@@ -156,6 +161,51 @@ func listGeminiModels(ctx context.Context) ([]ModelInfo, error) {
 		}
 	}
 	return sortedModels(dedupeModels(models)), nil
+}
+
+func listOpenRouterModels(ctx context.Context) ([]ModelInfo, error) {
+	apiKey := os.Getenv("OPENROUTER_API_KEY")
+	if apiKey == "" {
+		return nil, fmt.Errorf("OPENROUTER_API_KEY environment variable not set")
+	}
+	var payload struct {
+		Data []struct {
+			ID                  string   `json:"id"`
+			Name                string   `json:"name"`
+			SupportedParameters []string `json:"supported_parameters"`
+			Architecture        struct {
+				OutputModalities []string `json:"output_modalities"`
+			} `json:"architecture"`
+		} `json:"data"`
+		Error *chatError `json:"error"`
+	}
+	err := getJSON(ctx, openrouterModelsAPIURL, map[string]string{"Authorization": "Bearer " + apiKey}, &payload)
+	if payload.Error != nil {
+		return nil, fmt.Errorf("openrouter: %s", payload.Error.describe())
+	}
+	if err != nil {
+		return nil, err
+	}
+	models := make([]ModelInfo, 0, len(payload.Data))
+	for _, item := range payload.Data {
+		if isUsableOpenRouterReviewModel(item.ID, item.Architecture.OutputModalities, item.SupportedParameters) {
+			models = append(models, ModelInfo{ID: item.ID, DisplayName: item.Name})
+		}
+	}
+	return sortedModels(dedupeModels(models)), nil
+}
+
+// isUsableOpenRouterReviewModel keeps models that write text and can be asked
+// for JSON. A ":batch" variant is for OpenRouter's batch API, not for the
+// synchronous calls a review makes.
+func isUsableOpenRouterReviewModel(id string, outputs, params []string) bool {
+	if id == "" || strings.HasSuffix(id, ":batch") {
+		return false
+	}
+	if len(outputs) > 0 && !slices.Contains(outputs, "text") {
+		return false
+	}
+	return slices.Contains(params, "response_format") || slices.Contains(params, "structured_outputs")
 }
 
 func getJSON(ctx context.Context, endpoint string, headers map[string]string, dst any) error {

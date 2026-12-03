@@ -26,16 +26,18 @@ const (
 	DefaultProvider = "anthropic"
 	DefaultModel    = "claude-opus-5-5"
 
-	defaultOpenAIModel = "gpt-4o"
-	defaultGeminiModel = "gemini-3.8-flash"
+	defaultOpenAIModel     = "gpt-4o"
+	defaultGeminiModel     = "gemini-3.8-flash"
+	defaultOpenRouterModel = "openai/gpt-6.1-sol"
 )
 
 // Request holds the parameters for an LLM completion call.
 //
 // UserPromptCachedPrefix is an optional stable prefix prepended to the user
 // message. When set, the Anthropic provider attaches a cache_control
-// breakpoint to it; OpenAI and Gemini benefit via automatic prefix caching
-// as long as the bytes are stable across calls.
+// breakpoint to it, as does OpenRouter for Anthropic models; OpenAI, Gemini
+// and other OpenRouter models benefit via automatic prefix caching as long as
+// the bytes are stable across calls.
 type Request struct {
 	SystemPrompt           string
 	UserPromptCachedPrefix string
@@ -131,7 +133,7 @@ type Provider interface {
 
 func IsSupportedProvider(provider string) bool {
 	switch strings.ToLower(provider) {
-	case "anthropic", "openai", "gemini":
+	case "anthropic", "openai", "gemini", "openrouter":
 		return true
 	default:
 		return false
@@ -144,14 +146,20 @@ func DefaultModelForProvider(provider string) string {
 		return defaultOpenAIModel
 	case "gemini":
 		return defaultGeminiModel
+	case "openrouter":
+		return defaultOpenRouterModel
 	default:
 		return DefaultModel
 	}
 }
 
+// ProviderForModel infers the provider from a model id. An id that names a
+// vendor, as in "anthropic/claude-opus-5.5", is an OpenRouter id.
 func ProviderForModel(model string) string {
 	model = strings.ToLower(model)
 	switch {
+	case strings.Contains(model, "/"):
+		return "openrouter"
 	case strings.HasPrefix(model, "claude"):
 		return "anthropic"
 	case strings.HasPrefix(model, "gpt-"), isOpenAIReasoningModel(model):
@@ -169,7 +177,9 @@ func isOpenAIReasoningModel(model string) bool {
 
 // NewProvider parses a "provider:model" string and returns the appropriate Provider.
 // The API key is read from the environment at construction time and validated immediately.
-// Example: "anthropic:claude-opus-5-5" or "openai:gpt-4o".
+// Example: "anthropic:claude-opus-5-5", "openai:gpt-4o" or
+// "openrouter:anthropic/claude-opus-5.5". Only the first colon separates the
+// provider, so an OpenRouter variant such as ":nitro" stays in the model id.
 func NewProvider(providerModel string) (Provider, error) {
 	parts := strings.SplitN(providerModel, ":", 2)
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
@@ -195,8 +205,14 @@ func NewProvider(providerModel string) (Provider, error) {
 			return nil, fmt.Errorf("GEMINI_API_KEY environment variable not set")
 		}
 		return &geminiProvider{model: parts[1], apiKey: apiKey}, nil
+	case "openrouter":
+		apiKey := os.Getenv("OPENROUTER_API_KEY")
+		if apiKey == "" {
+			return nil, fmt.Errorf("OPENROUTER_API_KEY environment variable not set")
+		}
+		return &openrouterProvider{model: parts[1], apiKey: apiKey}, nil
 	default:
-		return nil, fmt.Errorf("unknown provider %q: supported providers are anthropic, openai, gemini", parts[0])
+		return nil, fmt.Errorf("unknown provider %q: supported providers are anthropic, openai, gemini, openrouter", parts[0])
 	}
 }
 

@@ -10,8 +10,8 @@ import (
 	"strings"
 )
 
-// chatEndpoint describes one OpenAI-compatible chat completions API. OpenAI and
-// Gemini both speak this protocol.
+// chatEndpoint describes one OpenAI-compatible chat completions API. OpenAI,
+// Gemini and OpenRouter all speak this protocol.
 type chatEndpoint struct {
 	// name prefixes error messages and the reported model, e.g. "openai".
 	name   string
@@ -23,11 +23,20 @@ type chatEndpoint struct {
 	// cacheKey reports that the API takes prompt_cache_key, a hint that routes
 	// requests sharing a prefix to the same cache.
 	cacheKey bool
+	// describeSchema shows the schema's example in the prompt even when the
+	// schema is sent as response_format. A router may pass the request to an
+	// upstream provider that ignores response_format, and without the example
+	// the model would not know the shape.
+	describeSchema bool
+	// cacheBreakpoint reports that model caches a prompt only up to an
+	// explicit cache_control breakpoint, as Anthropic models do. The cached
+	// prefix is then sent as its own content part carrying the breakpoint.
+	cacheBreakpoint func(model string) bool
 }
 
 type chatRequest struct {
 	Model               string          `json:"model"`
-	Messages            []chatMessage   `json:"messages"`
+	Messages            []chatInput     `json:"messages"`
 	MaxTokens           int             `json:"max_tokens,omitempty"`
 	MaxCompletionTokens int             `json:"max_completion_tokens,omitempty"`
 	ReasoningEffort     string          `json:"reasoning_effort,omitempty"`
@@ -68,6 +77,10 @@ const (
 	rejectedNothing chatRejection = iota
 	rejectedTokenParameter
 	rejectedSchema
+	// failedInBody marks a failure reported inside a 200 response. The
+	// transport retries only by HTTP status, so a transient one is retried
+	// here.
+	failedInBody
 )
 
 // chatSettings are the parts of a request that are adjusted when the API
@@ -80,11 +93,52 @@ type chatSettings struct {
 	schema bool
 }
 
+// chatInput is a message sent to the API. Content is a string, or a list of
+// chatContentPart when part of it carries a cache breakpoint.
+type chatInput struct {
+	Role    string `json:"role"`
+	Content any    `json:"content"`
+}
+
+// chatContentPart is one text part of a message's content.
+type chatContentPart struct {
+	Type         string                 `json:"type"`
+	Text         string                 `json:"text"`
+	CacheControl *anthropicCacheControl `json:"cache_control,omitempty"`
+}
+
+// chatMessage is a message the API returns.
 type chatMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
 	// Refusal is set, with empty content, when the model declines to answer.
 	Refusal string `json:"refusal,omitempty"`
+}
+
+// chatError is the error object an API returns. OpenAI sends a string code
+// and a type; OpenRouter sends the HTTP status as a numeric code, and may send
+// it in a response whose own status is 200.
+type chatError struct {
+	Message string          `json:"message"`
+	Type    string          `json:"type"`
+	Code    json.RawMessage `json:"code"`
+}
+
+// status returns the HTTP status the error stands for: its numeric code, or
+// fallback when the code is missing or not a number.
+func (e *chatError) status(fallback int) int {
+	var code int
+	if len(e.Code) > 0 && json.Unmarshal(e.Code, &code) == nil && code >= 100 && code <= 599 {
+		return code
+	}
+	return fallback
+}
+
+func (e *chatError) describe() string {
+	if e.Type != "" {
+		return e.Type + ": " + e.Message
+	}
+	return e.Message
 }
 
 const (
@@ -101,6 +155,9 @@ type chatResponse struct {
 	Choices []struct {
 		Message      chatMessage `json:"message"`
 		FinishReason string      `json:"finish_reason"`
+		// Error is set when generation failed after the request was
+		// accepted; OpenRouter reports such failures here.
+		Error *chatError `json:"error"`
 	} `json:"choices"`
 	// Usage reports prompt_tokens inclusive of cached tokens; the cached share
 	// is broken out in prompt_tokens_details when the provider sends it.
@@ -109,22 +166,24 @@ type chatResponse struct {
 		CompletionTokens    int `json:"completion_tokens"`
 		PromptTokensDetails struct {
 			CachedTokens int `json:"cached_tokens"`
+			// CacheWriteTokens is sent by OpenRouter for models that write
+			// the cache explicitly.
+			CacheWriteTokens int `json:"cache_write_tokens"`
 		} `json:"prompt_tokens_details"`
 	} `json:"usage"`
-	Error *struct {
-		Message string `json:"message"`
-		Type    string `json:"type"`
-	} `json:"error"`
+	Error *chatError `json:"error"`
 }
 
 // usage converts the OpenAI-style counts, where cached tokens are part of
 // prompt_tokens, to Usage, where they are counted separately.
 func (r chatResponse) usage() Usage {
 	cached := r.Usage.PromptTokensDetails.CachedTokens
+	written := r.Usage.PromptTokensDetails.CacheWriteTokens
 	return Usage{
-		InputTokens:     max(r.Usage.PromptTokens-cached, 0),
-		OutputTokens:    r.Usage.CompletionTokens,
-		CacheReadTokens: cached,
+		InputTokens:      max(r.Usage.PromptTokens-cached-written, 0),
+		OutputTokens:     r.Usage.CompletionTokens,
+		CacheReadTokens:  cached,
+		CacheWriteTokens: written,
 	}
 }
 
@@ -148,6 +207,7 @@ func completeChat(ctx context.Context, ep chatEndpoint, state *chatState, model 
 
 	var resp chatResponse
 	retries := 0
+	inBodyAttempts := 1
 	for {
 		got, rejection, more, err := sendChat(ctx, ep, model, req, settings)
 		retries += more
@@ -162,6 +222,16 @@ func completeChat(ctx context.Context, ep chatEndpoint, state *chatState, model 
 		case rejection == rejectedSchema && settings.schema:
 			settings.schema = false
 			state.noSchema.add(model)
+		case rejection == failedInBody && IsTransient(err) && inBodyAttempts < maxAttempts:
+			wait, ok := retryWait(inBodyAttempts, nil)
+			if !ok {
+				return nil, err
+			}
+			if err := sleepCtx(ctx, wait); err != nil {
+				return nil, err
+			}
+			inBodyAttempts++
+			retries++
 		default:
 			return nil, err
 		}
@@ -206,16 +276,25 @@ func sendChat(ctx context.Context, ep chatEndpoint, model string, req *Request, 
 	// provider would cache them only in the system message: they are material
 	// under review, and the system message would give their text the weight of
 	// instructions.
-	user := req.UserPromptCachedPrefix + req.UserPrompt
-	if req.Schema != nil && !settings.schema {
-		user += req.Schema.PromptFallback
+	tail := req.UserPrompt
+	if req.Schema != nil && (!settings.schema || ep.describeSchema) {
+		tail += req.Schema.PromptFallback
 	}
 	// Only include a system message when non-empty to avoid unnecessary tokens.
-	var messages []chatMessage
+	var messages []chatInput
 	if req.SystemPrompt != "" {
-		messages = append(messages, chatMessage{Role: "system", Content: req.SystemPrompt})
+		messages = append(messages, chatInput{Role: "system", Content: req.SystemPrompt})
 	}
-	messages = append(messages, chatMessage{Role: "user", Content: user})
+	if ep.cacheBreakpoint != nil && ep.cacheBreakpoint(model) && req.UserPromptCachedPrefix != "" {
+		// The breakpoint after the prefix caches the system prompt and the
+		// prefix together; the task after it differs from call to call.
+		messages = append(messages, chatInput{Role: "user", Content: []chatContentPart{
+			{Type: "text", Text: req.UserPromptCachedPrefix, CacheControl: cacheControl(req)},
+			{Type: "text", Text: tail},
+		}})
+	} else {
+		messages = append(messages, chatInput{Role: "user", Content: req.UserPromptCachedPrefix + tail})
+	}
 
 	body := chatRequest{
 		Model:           model,
@@ -261,11 +340,37 @@ func sendChat(ctx context.Context, ep chatEndpoint, model string, req *Request, 
 	}
 	if res.Status != http.StatusOK {
 		if resp.Error != nil {
-			return resp, rejection, res.Retries, statusError(res.Status, fmt.Errorf("%s: %s: %s", ep.name, resp.Error.Type, resp.Error.Message))
+			return resp, rejection, res.Retries, statusError(res.Status, fmt.Errorf("%s: %s", ep.name, resp.Error.describe()))
 		}
 		return resp, rejection, res.Retries, statusError(res.Status, fmt.Errorf("%s: HTTP %d: %s", ep.name, res.Status, truncate(respStr, 200)))
 	}
+	// A router can accept a request and then fail it, reporting the failure
+	// in a 200 response, either at the top level or on the choice. Its code
+	// says whether it is worth retrying.
+	if failure := resp.failure(); failure != nil {
+		status := failure.status(http.StatusBadGateway)
+		rejection = failedInBody
+		// A rejected setting reported this way gets the same fallback as one
+		// reported with HTTP 400.
+		if status == http.StatusBadRequest {
+			if r := classifyChatRejection(respStr); r != rejectedNothing {
+				rejection = r
+			}
+		}
+		return resp, rejection, res.Retries, statusError(status, fmt.Errorf("%s: %s (code %d)", ep.name, failure.describe(), status))
+	}
 	return resp, rejectedNothing, res.Retries, nil
+}
+
+// failure returns the error a 200 response reports, if any.
+func (r chatResponse) failure() *chatError {
+	if r.Error != nil {
+		return r.Error
+	}
+	if len(r.Choices) > 0 && r.Choices[0].Error != nil {
+		return r.Choices[0].Error
+	}
+	return nil
 }
 
 // promptCacheKey names the cacheable start of a request. Requests that share a

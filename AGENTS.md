@@ -53,7 +53,7 @@ internal/context/     # Optional grounding document loading
 internal/redact/      # Secret redaction (keys, tokens, passwords → [REDACTED])
 internal/profile/     # Profile rule loading (general, backend-api, regulated-system, event-driven)
 internal/preflight/   # Deterministic checks run before any LLM call
-internal/llm/         # Providers (Anthropic, OpenAI, Gemini), prompts, output schema, transient-error retries, usage meter
+internal/llm/         # Providers (Anthropic, OpenAI, Gemini, OpenRouter), prompts, output schema, transient-error retries, usage meter
 internal/chunk/       # Chunked review of large specs, merge and synthesis
 internal/incremental/ # Reruns that review only changed sections
 internal/verify/      # Second look at CRITICAL findings before the verdict
