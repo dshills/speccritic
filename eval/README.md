@@ -113,6 +113,31 @@ Known weak spots in this run:
 
 Earlier clean-spec CRITICALs on `export-service.md` pointed at real gaps: no outcome for failed reads or a checksum mismatch, no definition of a session token, and undefined record contents. The spec now covers all three.
 
+## Cheaper models
+
+On 2026-12-03 every case was run 3 times (24 reviews) with each of several cheaper models through OpenRouter, and with `openai/gpt-6.1-sol` through OpenRouter as the baseline. Default effort. Cost is what OpenRouter reported (`meta.usage.cost_usd`). Prices are OpenRouter's list prices per million input and output tokens on that day.
+
+| Model | Price in / out | Defects found | CRITICAL reported as CRITICAL | Clean runs with a CRITICAL | Expected verdict | Failed reviews | $ per review | Seconds per review |
+|---|---|---|---|---|---|---|---|---|
+| `openai/gpt-6.1-sol` (baseline) | $2.00 / $10.00 | 66/72 (92%) | 48/60 (80%) | 0/12 (0%) | 24/24 (100%) | 0 | 0.0438 | 76 |
+| `deepseek/deepseek-v4.1-flash` | $0.05 / $0.48 | 69/72 (96%) | 42/60 (70%) | 2/12 (17%) | 22/24 (92%) | 0 | 0.0067 | 45 |
+| `anthropic/claude-haiku-5.5` | $0.10 / $0.50 | 71/72 (99%) | 48/60 (80%) | 5/12 (42%) | 19/24 (79%) | 0 | 0.0058 | 45 |
+| `z-ai/glm-5.3-flash` | $0.15 / $0.50 | 65/72 (90%) | 38/60 (63%) | 1/11 (9%) | 22/23 (96%) | 1 | 0.0050 | 70 |
+| `google/gemini-3.1-flash-lite` | $0.25 / $1.50 | 37/72 (51%) | 24/60 (40%) | 4/12 (33%) | 20/24 (83%) | 0 | 0.0032 | 4 |
+| `openai/gpt-6-luna` | $0.10 / $0.50 | 55/72 (76%) | 42/60 (70%) | 6/12 (50%) | 18/24 (75%) | 0 | 0.0025 | 30 |
+| `openai/gpt-oss-120b` | $0.03 / $0.19 | 46/72 (64%) | 33/60 (55%) | 8/12 (67%) | 16/24 (67%) | 0 | 0.0018 | 19 |
+| `qwen/qwen3.8-flash` | $0.15 / $0.47 | pending | | | | | | 7 to 10 minutes |
+
+What the numbers say:
+
+- **`gpt-6.1-sol` is the only model that never failed a clean spec** and always returned the expected verdict. Keep it for gates that block work.
+- **`deepseek/deepseek-v4.1-flash` is the best cheap choice**, at about 15% of the baseline's cost. It finds as many defects and gets the expected verdict 92% of the time. It rates fewer real blockers CRITICAL, so a spec that should fail can occasionally pass, and it failed 2 of 12 clean specs.
+- **`anthropic/claude-haiku-5.5` finds the most defects** and rates severity as well as the baseline, but it failed 5 of 12 clean specs. It suits a review that a person reads more than an automatic gate.
+- **`z-ai/glm-5.3-flash` raised the fewest false alarms of the cheap models** but rated many blockers below CRITICAL, and one review failed because its response broke off mid-JSON.
+- **`openai/gpt-6-luna`, `openai/gpt-oss-120b` and `google/gemini-3.1-flash-lite` miss too much** to be used as the gate. Flash Lite is by far the fastest.
+
+With 12 clean runs per model, the false-alarm rates are wide: a difference of one or two runs is within noise. The results directories were not kept; rerun a model with `make eval EVAL_FLAGS="--llm-provider openrouter --llm-model <id>"`.
+
 ## Adding a spec
 
 1. Write `corpus/NAME.md`. Run `speccritic check corpus/NAME.md --preflight-mode only` and revise until it reports nothing.
