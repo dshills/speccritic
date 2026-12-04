@@ -188,17 +188,17 @@ Current builds read the split provider/model variables. If you have old shell or
 | Provider | API Key Env Var | Model Value Example |
 |----------|-----------------|-----------------------|
 | `anthropic` | `ANTHROPIC_API_KEY` | `claude-opus-5-5` |
-| `openai` | `OPENAI_API_KEY` | `gpt-4o` |
+| `openai` | `OPENAI_API_KEY` | `gpt-6.1-sol` |
 | `gemini` | `GEMINI_API_KEY` | `gemini-3.8-flash` |
 | `openrouter` | `OPENROUTER_API_KEY` | `openai/gpt-6.1-sol` |
 
 ```bash
 export SPECCRITIC_LLM_PROVIDER=openai
-export SPECCRITIC_LLM_MODEL=gpt-4o
+export SPECCRITIC_LLM_MODEL=gpt-6.1-sol
 export OPENAI_API_KEY=sk-...
 ```
 
-The table shows each provider's default model. They are pinned to a model generation, so check them against the provider's current lineup from time to time.
+The table shows each provider's default model. They are pinned to a model generation, so check them against the provider's current lineup from time to time. [eval/README.md](eval/README.md#model-comparison) compares the defaults and a dozen other models on accuracy, false alarms and cost.
 
 **OpenRouter.** [OpenRouter](https://openrouter.ai) reaches many vendors' models with one key. Its model ids name the vendor, as in `openai/gpt-6.1-sol` or `anthropic/claude-opus-5.5`, and a model id with a `/` selects OpenRouter even without `--llm-provider`. Variants such as `:nitro` are passed through as part of the id; `:batch` ids are for OpenRouter's batch API and do not work for reviews. OpenRouter picks the upstream provider for each request; `meta.model` records the model that answered.
 

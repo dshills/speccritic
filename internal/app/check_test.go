@@ -187,8 +187,8 @@ func TestCheckerDefaultsModelForRequestProvider(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Check returned error: %v", err)
 	}
-	if providerModel != "openai:gpt-4o" {
-		t.Fatalf("provider model = %q, want openai:gpt-4o", providerModel)
+	if providerModel != "openai:gpt-6.1-sol" {
+		t.Fatalf("provider model = %q, want openai:gpt-6.1-sol", providerModel)
 	}
 }
 

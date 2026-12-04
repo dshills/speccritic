@@ -281,7 +281,7 @@ func TestModelsEndpoint(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if payload.Provider != "openai" || payload.DefaultModel != "gpt-4o" || len(payload.Models) != 1 || payload.Models[0].ID != "gpt-5" {
+	if payload.Provider != "openai" || payload.DefaultModel != "gpt-6.1-sol" || len(payload.Models) != 1 || payload.Models[0].ID != "gpt-5" {
 		t.Fatalf("payload = %#v", payload)
 	}
 }
@@ -541,8 +541,8 @@ func TestCheckStubDefaultsModelForSelectedProvider(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	if checker.req.LLMProvider != "openai" || checker.req.LLMModel != "gpt-4o" {
-		t.Fatalf("model request = %q/%q, want openai/gpt-4o", checker.req.LLMProvider, checker.req.LLMModel)
+	if checker.req.LLMProvider != "openai" || checker.req.LLMModel != "gpt-6.1-sol" {
+		t.Fatalf("model request = %q/%q, want openai/gpt-6.1-sol", checker.req.LLMProvider, checker.req.LLMModel)
 	}
 }
 

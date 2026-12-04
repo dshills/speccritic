@@ -218,8 +218,8 @@ func TestDefaultModelForProvider(t *testing.T) {
 	cases := map[string]string{
 		"anthropic": "claude-opus-5-5",
 		"":          "claude-opus-5-5",
-		"openai":    "gpt-4o",
-		"OpenAI":    "gpt-4o",
+		"openai":    "gpt-6.1-sol",
+		"OpenAI":    "gpt-6.1-sol",
 		"gemini":    "gemini-3.8-flash",
 	}
 	for provider, want := range cases {

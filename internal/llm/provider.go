@@ -26,7 +26,7 @@ const (
 	DefaultProvider = "anthropic"
 	DefaultModel    = "claude-opus-5-5"
 
-	defaultOpenAIModel     = "gpt-4o"
+	defaultOpenAIModel     = "gpt-6.1-sol"
 	defaultGeminiModel     = "gemini-3.8-flash"
 	defaultOpenRouterModel = "openai/gpt-6.1-sol"
 )
@@ -180,7 +180,7 @@ func isOpenAIReasoningModel(model string) bool {
 
 // NewProvider parses a "provider:model" string and returns the appropriate Provider.
 // The API key is read from the environment at construction time and validated immediately.
-// Example: "anthropic:claude-opus-5-5", "openai:gpt-4o" or
+// Example: "anthropic:claude-opus-5-5", "openai:gpt-6.1-sol" or
 // "openrouter:anthropic/claude-opus-5.5". Only the first colon separates the
 // provider, so an OpenRouter variant such as ":nitro" stays in the model id.
 func NewProvider(providerModel string) (Provider, error) {

@@ -112,17 +112,19 @@ Known weak spots in this run:
 - Three CRITICAL defects were found every time but never rated CRITICAL: `group-ordering-removed`, `code-uniqueness-unstated` and `concurrency-unspecified`. Ordering and invariant defects tend to be rated WARN.
 - The rate limiter's missing key-length bound (`key-unconstrained`, WARN) was not found in any run. Its missing store-failure rule (`store-failure-unspecified`) was found in all 3.
 - The one clean-spec CRITICAL was a real wording flaw in `job-queue.md`: `jq-redeliver-1` could be read to redeliver a job at once after a `Nack`, while `jq-redeliver-2` waits `2^attempt` seconds. It now applies only when a lease ends with neither `Ack` nor `Nack`, and the `attempt-limit-not-testable` mutation finds the new wording. A rerun of the job-queue cases then raised another real one, that a store outage during a fifth attempt dead-lettered the job although `jq-fail-2` forbids it, so leases now pause during an outage. The final job-queue-only rerun (6 reviews) found no CRITICAL on the clean spec.
-- The grader used to credit some findings to the wrong defect. When a finding's category fit two neighboring defects, it went to the one with the narrower evidence, whatever its words said, and keywords did not match across hyphens. A same-group ordering finding was credited to `attempt-limit-not-testable`, and "Counter-store failures have no defined outcome" to `key-unconstrained`. Keywords now break such ties, and hyphens count as spaces in keywords and findings. The model comparison under "Cheaper models" was graded before this fix, so a model's figures there may be off by a finding or two.
+- The grader used to credit some findings to the wrong defect. When a finding's category fit two neighboring defects, it went to the one with the narrower evidence, whatever its words said, and keywords did not match across hyphens. A same-group ordering finding was credited to `attempt-limit-not-testable`, and "Counter-store failures have no defined outcome" to `key-unconstrained`. Keywords now break such ties, and hyphens count as spaces in keywords and findings. Rows of the model comparison below that are not marked * were graded before this fix, so a model's figures there may be off by a finding or two.
 
 Earlier clean-spec CRITICALs pointed at real gaps that are now fixed: in `export-service.md`, no outcome for failed reads or a checksum mismatch, no definition of a session token, undefined record contents and an over-broad `ex-create-3`; in `job-queue.md`, no way to read the dead-letter queue.
 
-## Cheaper models
+## Model comparison
 
-On 2026-12-03 every case was run 3 times (24 reviews) with each of several cheaper models through OpenRouter, and with `openai/gpt-6.1-sol` through OpenRouter as the baseline. Default effort. Cost is what OpenRouter reported (`meta.usage.cost_usd`). Prices are OpenRouter's list prices per million input and output tokens on that day.
+From 2026-12-03 to 2026-12-04 every case was run 3 times (24 reviews) with each of these models through OpenRouter, including the default models of the Anthropic, OpenAI and Gemini providers. Default effort. Cost is what OpenRouter reported (`meta.usage.cost_usd`). Prices are OpenRouter's list prices per million input and output tokens at the time. Rows marked * were graded with the fixed grader described under "Reference run"; the others were graded before it and may be off by a finding or two.
 
 | Model | Price in / out | Defects found | CRITICAL reported as CRITICAL | Clean runs with a CRITICAL | Expected verdict | Failed reviews | $ per review | Seconds per review |
 |---|---|---|---|---|---|---|---|---|
-| `openai/gpt-6.1-sol` (baseline) | $2.00 / $10.00 | 66/72 (92%) | 48/60 (80%) | 0/12 (0%) | 24/24 (100%) | 0 | 0.0438 | 76 |
+| `anthropic/claude-opus-5.5` (Anthropic default) * | $4.00 / $20.00 | 71/72 (99%) | 51/60 (85%) | 0/12 (0%) | 24/24 (100%) | 0 | 0.0861 | 38 |
+| `openai/gpt-6.1-sol` (OpenAI default) * | $2.00 / $10.00 | 66/72 (92%) | 49/60 (82%) | 0/12 (0%) | 24/24 (100%) | 0 | 0.0438 | 76 |
+| `google/gemini-3.8-flash` (Gemini default) * | $0.83 / $4.13 | 56/72 (78%) | 40/60 (67%) | 0/12 (0%) | 24/24 (100%) | 0 | 0.0429 | 70 |
 | `openai/gpt-6.1-terra` | $1.00 / $5.00 | 67/72 (93%) | 51/60 (85%) | 7/12 (58%) | 17/24 (71%) | 0 | 0.0277 | 74 |
 | `deepseek/deepseek-v4-pro-0813` | $0.28 / $4.40 | 47/54 (87%) | 28/42 (67%) | 1/9 (11%) | 17/18 (94%) | 6 | 0.0767 | 183 |
 | `deepseek/deepseek-v4.1-flash` | $0.05 / $0.48 | 69/72 (96%) | 42/60 (70%) | 2/12 (17%) | 22/24 (92%) | 0 | 0.0067 | 45 |
@@ -136,7 +138,9 @@ On 2026-12-03 every case was run 3 times (24 reviews) with each of several cheap
 
 What the numbers say:
 
-- **`gpt-6.1-sol` is the only model that never failed a clean spec** and always returned the expected verdict. Keep it for gates that block work.
+- **`anthropic/claude-opus-5.5`, the built-in default, is the most accurate model measured.** It found 71 of 72 seeded defects, rated the most blockers CRITICAL, never failed a clean spec, always returned the expected verdict, and ran fastest of the large models. It costs about twice as much as `gpt-6.1-sol` per review.
+- **`openai/gpt-6.1-sol`, the OpenAI default, is the best value for a gate.** It never failed a clean spec and always returned the expected verdict, at half the cost of Opus, but it found fewer defects.
+- **`google/gemini-3.8-flash`, the Gemini default, is safe but misses a lot.** It never failed a clean spec and its findings are almost always real, but it missed 16 of 72 seeded defects and rated a third of the blockers below CRITICAL, at the same cost as `gpt-6.1-sol`. A Gemini Pro model has not been measured.
 - **`openai/gpt-6.1-terra` rates blockers best of all**, reporting 85% of CRITICAL defects as CRITICAL, but it failed 7 of 12 clean specs. Its false alarms are the edge cases the severity rubric assigns to WARN, such as how failing open interacts with a counter's definition, which it files as CRITICAL. It costs about 63% as much as `gpt-6.1-sol` per review, not half, because each extra CRITICAL adds verification work (45 calls against 36). It was run on 2026-12-04.
 - **`deepseek/deepseek-v4-pro-0813` is not worth its cost.** DeepSeek's larger model (there is no V4.1 Pro) costs more per review than `gpt-6.1-sol`, takes two and a half times as long, and found fewer defects than V4.1 Flash. Of its 6 failed reviews, 1 ran past the 10-minute limit and 5 were refused by OpenRouter's in-flight credit limit, a refusal SpecCritic now retries; its rates cover the 18 reviews that finished. It was run on 2026-12-04.
 - **`deepseek/deepseek-v4.1-flash` is the best cheap choice**, at about 15% of the baseline's cost. It finds as many defects and gets the expected verdict 92% of the time. It rates fewer real blockers CRITICAL, so a spec that should fail can occasionally pass, and it failed 2 of 12 clean specs.
