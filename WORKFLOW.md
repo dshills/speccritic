@@ -419,6 +419,8 @@ jobs:
 
 The `--offline` flag ensures the job fails immediately (exit 3) rather than silently falling back to the default model if `SPECCRITIC_LLM_PROVIDER` or `SPECCRITIC_LLM_MODEL` is unset. A missing or wrong `ANTHROPIC_API_KEY` surfaces as a provider error (exit 4).
 
+Any provider works the same way. For OpenRouter, set `SPECCRITIC_LLM_PROVIDER: openrouter`, a vendor-prefixed `SPECCRITIC_LLM_MODEL` such as `openai/gpt-6.1-sol`, and `OPENROUTER_API_KEY`; each report then carries its cost in `meta.usage.cost_usd`. See `eval/README.md` for how models compare before choosing one for a gate.
+
 Each CI runner starts with an empty review cache, so every run calls the model. To reuse reviews across runs, point `SPECCRITIC_CACHE_DIR` at a directory the job saves and restores with `actions/cache`.
 
 ---

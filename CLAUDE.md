@@ -61,6 +61,7 @@ internal/evidence/    # Checks and re-anchors evidence quotes against the spec
 internal/schema/      # Report types; schema/validate parses model output finding by finding
 internal/review/      # Scoring and verdict
 internal/cache/       # On-disk review cache keyed by a content hash
+internal/buildinfo/   # The running SpecCritic version, read from the Go build info
 internal/convergence/ # Comparison with a previous report
 internal/completion/  # Advisory completion patches from templates
 internal/render/      # Output formatting (JSON / Markdown)
@@ -90,7 +91,9 @@ speccritic check SPEC.md [flags]
 
 Key flags: `--format`, `--out`, `--context`, `--profile`, `--strict`, `--fail-on`, `--severity-threshold`, `--patch-out`, `--patches`, `--verify`, `--no-cache`, `--effort`, `--structured-output`, `--max-tokens`, `--chunking`, `--incremental-from`, `--preflight-mode`, `--offline`, `--verbose`, `--debug`. The README lists every flag.
 
-Model selection: `SPECCRITIC_LLM_PROVIDER` and `SPECCRITIC_LLM_MODEL`, or `--llm-provider` and `--llm-model`. No temperature is sent to any provider.
+Model selection: `SPECCRITIC_LLM_PROVIDER` and `SPECCRITIC_LLM_MODEL`, or `--llm-provider` and `--llm-model`. Providers are `anthropic` (default model `claude-opus-5-5`, also the default when nothing is set), `openai` (`gpt-6.1-sol`), `gemini` (`gemini-3.8-flash`) and `openrouter` (`openai/gpt-6.1-sol`; any model id containing `/` selects it). No temperature is sent to any provider. `eval/README.md` compares models on the accuracy eval before you change a default.
+
+`speccritic --version` prints the version Go recorded in the binary, which is also the `version` field of every report.
 
 Exit codes: `0` = acceptable, `2` = invalid per `--fail-on`, `3` = input error, `4` = LLM/provider error, `5` = invalid model output
 

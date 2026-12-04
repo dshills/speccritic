@@ -149,7 +149,7 @@ From the browser:
 6. Optionally enable strict mode or disable the default preflight pass.
 7. Click `Check spec`.
 
-The left pane lets you choose the provider and model before the review starts. It defaults to the configured environment values when present, otherwise it uses the normal SpecCritic defaults. When the provider changes, the web UI queries that provider's models API using the matching local API key and refreshes the model dropdown; if the query fails, you can still type a model manually.
+The left pane lets you choose the provider and model before the review starts. It defaults to the configured environment values when present, otherwise it uses the normal SpecCritic defaults. When the provider changes, the web UI queries that provider's models API using the matching local API key and refreshes the model dropdown; if the query fails, you can still type a model manually. For OpenRouter the dropdown lists the models that produce text and accept JSON output, leaving out `:batch` variants.
 
 The `Check spec` button is disabled until a file is selected and remains disabled while a check is running. During review, the page shows a running indicator and elapsed timer. When the check completes, findings are shown beside the annotated spec. Deterministic findings are labeled `Preflight`. Incremental, convergence, and completion metadata are shown in the summary when available. Completion patches are labeled `draft/advisory`, and clicking any finding opens its detail in a modal so the annotated document stays in place.
 
@@ -198,7 +198,7 @@ export SPECCRITIC_LLM_MODEL=gpt-6.1-sol
 export OPENAI_API_KEY=sk-...
 ```
 
-The table shows each provider's default model. They are pinned to a model generation, so check them against the provider's current lineup from time to time. [eval/README.md](eval/README.md#model-comparison) compares the defaults and a dozen other models on accuracy, false alarms and cost.
+The table shows each provider's default model. They are pinned to a model generation, so check them against the provider's current lineup from time to time. [eval/README.md](eval/README.md#model-comparison) compares the defaults and twelve other models on accuracy, false alarms and cost.
 
 **OpenRouter.** [OpenRouter](https://openrouter.ai) reaches many vendors' models with one key. Its model ids name the vendor, as in `openai/gpt-6.1-sol` or `anthropic/claude-opus-5.5`, and a model id with a `/` selects OpenRouter even without `--llm-provider`. Variants such as `:nitro` are passed through as part of the id; `:batch` ids are for OpenRouter's batch API and do not work for reviews. OpenRouter picks the upstream provider for each request; `meta.model` records the model that answered.
 
@@ -615,7 +615,7 @@ Score is clamped at 0. Both score and verdict are computed before `--severity-th
 ```json
 {
   "tool": "speccritic",
-  "version": "v0.3.0",
+  "version": "v0.3.8",
   "input": {
     "spec_file": "SPEC.md",
     "spec_hash": "sha256:a3f1...",
@@ -698,6 +698,8 @@ Every review that calls the LLM reports what it used in `meta.usage`, so a calle
   "output_tokens": 6312,
   "cache_read_tokens": 9100,
   "cache_write_tokens": 2300,
+  "retried_requests": 1,
+  "cost_usd": 0.0412,
   "call_duration_ms": 96400,
   "wall_duration_ms": 41800
 }

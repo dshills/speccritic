@@ -88,6 +88,8 @@ Flag	Description
 --verify <mode>	auto (default): one more call confirms, downgrades or rejects each CRITICAL finding from the model before the verdict is computed; a rejection is applied only when its quoted counter-evidence is in the spec; off: no verification
 --no-cache	Neither read the review from the review cache nor store it there (also SPECCRITIC_NO_CACHE)
 --max-tokens	Hard cap for response
+--llm-provider <name>	anthropic, openai, gemini or openrouter (also SPECCRITIC_LLM_PROVIDER); default anthropic
+--llm-model <id>	Model id for the provider (also SPECCRITIC_LLM_MODEL); default is the provider's: claude-opus-5-5, gpt-6.1-sol, gemini-3.8-flash or openai/gpt-6.1-sol. A model id containing "/" selects openrouter
 --offline	Fail if no LLM configured
 --verbose	Execution tracing
 --debug	Dump redacted prompt
@@ -142,7 +144,7 @@ Top-Level Structure
 
 {
   "tool": "speccritic",
-  "version": "1.0",
+  "version": "v0.3.8",
   "input": {
     "spec_file": "SPEC.md",
     "spec_hash": "sha256:...",
@@ -161,11 +163,11 @@ Top-Level Structure
   "questions": [],
   "patches": [],
   "meta": {
-    "model": "provider/model"
+    "model": "provider:model"
   }
 }
 
-meta.effort records the --effort level when one was set. meta.verification records the second look at CRITICAL findings: status, counts of findings checked, confirmed and downgraded, and each rejected finding with the spec text that answers it. meta.synthesis records, for a chunked review, how many findings synthesis merged and each finding it retracted. meta may also carry two optional fields. dropped_findings counts model findings left out by local validation. usage totals the LLM calls behind the report: calls, repair_calls, continuation_calls, truncated_responses, schema_enforced_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, retried_requests, call_duration_ms and wall_duration_ms. usage is omitted when the review made no LLM call. meta.cache records the review cache: hit is false for a review that was just stored and true for one served from the cache, with key and stored_at.
+meta.effort records the --effort level when one was set. meta.verification records the second look at CRITICAL findings: status, counts of findings checked, confirmed and downgraded, and each rejected finding with the spec text that answers it. meta.synthesis records, for a chunked review, how many findings synthesis merged and each finding it retracted. meta may also carry two optional fields. dropped_findings counts model findings left out by local validation. usage totals the LLM calls behind the report: calls, repair_calls, continuation_calls, truncated_responses, schema_enforced_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, retried_requests, cost_usd (present only when the provider reports a cost, which only OpenRouter does), call_duration_ms and wall_duration_ms. usage is omitted when the review made no LLM call. version is the SpecCritic version that produced the report, the same string `speccritic --version` prints. meta.cache records the review cache: hit is false for a review that was just stored and true for one served from the cache, with key and stored_at.
 
 
 ⸻
