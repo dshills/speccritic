@@ -120,6 +120,7 @@ On 2026-12-03 every case was run 3 times (24 reviews) with each of several cheap
 | Model | Price in / out | Defects found | CRITICAL reported as CRITICAL | Clean runs with a CRITICAL | Expected verdict | Failed reviews | $ per review | Seconds per review |
 |---|---|---|---|---|---|---|---|---|
 | `openai/gpt-6.1-sol` (baseline) | $2.00 / $10.00 | 66/72 (92%) | 48/60 (80%) | 0/12 (0%) | 24/24 (100%) | 0 | 0.0438 | 76 |
+| `openai/gpt-6.1-terra` | $1.00 / $5.00 | 67/72 (93%) | 51/60 (85%) | 7/12 (58%) | 17/24 (71%) | 0 | 0.0277 | 74 |
 | `deepseek/deepseek-v4.1-flash` | $0.05 / $0.48 | 69/72 (96%) | 42/60 (70%) | 2/12 (17%) | 22/24 (92%) | 0 | 0.0067 | 45 |
 | `anthropic/claude-haiku-5.5` | $0.10 / $0.50 | 71/72 (99%) | 48/60 (80%) | 5/12 (42%) | 19/24 (79%) | 0 | 0.0058 | 45 |
 | `z-ai/glm-5.3-flash` | $0.15 / $0.50 | 65/72 (90%) | 38/60 (63%) | 1/11 (9%) | 22/23 (96%) | 1 | 0.0050 | 70 |
@@ -131,6 +132,7 @@ On 2026-12-03 every case was run 3 times (24 reviews) with each of several cheap
 What the numbers say:
 
 - **`gpt-6.1-sol` is the only model that never failed a clean spec** and always returned the expected verdict. Keep it for gates that block work.
+- **`openai/gpt-6.1-terra` rates blockers best of all**, reporting 85% of CRITICAL defects as CRITICAL, but it failed 7 of 12 clean specs. Its false alarms are the edge cases the severity rubric assigns to WARN, such as how failing open interacts with a counter's definition, which it files as CRITICAL. It costs about 63% as much as `gpt-6.1-sol` per review, not half, because each extra CRITICAL adds verification work (45 calls against 36). It was run on 2026-12-04.
 - **`deepseek/deepseek-v4.1-flash` is the best cheap choice**, at about 15% of the baseline's cost. It finds as many defects and gets the expected verdict 92% of the time. It rates fewer real blockers CRITICAL, so a spec that should fail can occasionally pass, and it failed 2 of 12 clean specs.
 - **`anthropic/claude-haiku-5.5` finds the most defects** and rates severity as well as the baseline, but it failed 5 of 12 clean specs. It suits a review that a person reads more than an automatic gate.
 - **`z-ai/glm-5.3-flash` raised the fewest false alarms of the cheap models** but rated many blockers below CRITICAL, and one review failed because its response broke off mid-JSON.
