@@ -175,3 +175,43 @@ func TestGradeReport_RepeatsOfOneDefectAreNotUnmatched(t *testing.T) {
 		}
 	}
 }
+
+// Keyword matching treats hyphens as spaces, in the finding and in the
+// keyword, so "same-group" matches "same group" and "at-least-once" matches
+// "at least once".
+func TestGradeReport_KeywordsIgnoreHyphens(t *testing.T) {
+	c := Case{ID: "demo-seeded", Defects: []Defect{
+		{ID: "ordering", Categories: []schema.Category{schema.CategoryOrderingUndefined}, Severity: schema.SeverityCritical, Keywords: []string{"same group"}, Ranges: []LineRange{{5, 5}}},
+		{ID: "delivery", Categories: []schema.Category{schema.CategoryOrderingUndefined}, Severity: schema.SeverityCritical, Keywords: []string{"at-least-once"}, Ranges: []LineRange{{20, 20}}},
+	}}
+	report := &schema.Report{Issues: []schema.Issue{
+		issue("ISSUE-0001", schema.SeverityWarn, schema.CategoryAmbiguousBehavior, "Same-group blocking is unclear", 5),
+		issue("ISSUE-0002", schema.SeverityWarn, schema.CategoryAmbiguousBehavior, "At least once delivery is not guaranteed", 20),
+	}}
+	g := GradeReport(c, report, 0)
+	if g.Findings[0].Defect != "ordering" || g.Findings[1].Defect != "delivery" {
+		t.Fatalf("findings matched %q and %q, want ordering and delivery", g.Findings[0].Defect, g.Findings[1].Defect)
+	}
+}
+
+// Two neighboring defects accept the finding's category. The finding goes to
+// the one whose keywords it uses, even though the other has tighter evidence.
+// This is the job-queue case where a same-group ordering finding was credited
+// to the attempt-limit defect next to it.
+func TestGradeReport_KeywordsBreakACategoryTie(t *testing.T) {
+	c := Case{ID: "job-queue-seeded", Defects: []Defect{
+		{ID: "group-ordering-removed", Categories: []schema.Category{schema.CategoryOrderingUndefined, schema.CategoryAmbiguousBehavior}, Severity: schema.SeverityCritical, Keywords: []string{"order", "same group"}, Ranges: []LineRange{{66, 70}, {75, 75}, {86, 86}}},
+		{ID: "attempt-limit-not-testable", Categories: []schema.Category{schema.CategoryNonTestableRequirement, schema.CategoryAmbiguousBehavior}, Severity: schema.SeverityCritical, Keywords: []string{"eventually", "attempt limit"}, Ranges: []LineRange{{74, 74}, {87, 87}}},
+	}}
+	report := &schema.Report{Issues: []schema.Issue{
+		issue("ISSUE-0001", schema.SeverityWarn, schema.CategoryAmbiguousBehavior, "Same-group blocking during retries is unclear", 73),
+		issue("ISSUE-0002", schema.SeverityWarn, schema.CategoryAmbiguousBehavior, "Jobs are dead-lettered eventually", 74),
+	}}
+	g := GradeReport(c, report, 2)
+	if g.Findings[0].Defect != "group-ordering-removed" {
+		t.Errorf("ordering finding matched %q, want group-ordering-removed", g.Findings[0].Defect)
+	}
+	if g.Findings[1].Defect != "attempt-limit-not-testable" {
+		t.Errorf("attempt finding matched %q, want attempt-limit-not-testable", g.Findings[1].Defect)
+	}
+}

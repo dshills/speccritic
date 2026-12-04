@@ -65,6 +65,12 @@ type Grade struct {
 // alone is not enough, because an unrelated complaint about the same line
 // would otherwise earn credit. Several findings may match one defect; they are
 // repeats, not errors.
+//
+// When a finding matches several defects, it goes to the one whose category
+// it names, then to the one whose keywords it uses, then to the one with the
+// tightest evidence. Keywords break the tie because neighboring defects often
+// accept the same broad category, such as AMBIGUOUS_BEHAVIOR, and then only
+// the words of the finding say which one it describes.
 func GradeReport(c Case, report *schema.Report, tolerance int) Grade {
 	findings := collectFindings(report)
 	grade := Grade{Defects: make([]DefectGrade, len(c.Defects))}
@@ -74,20 +80,33 @@ func GradeReport(c Case, report *schema.Report, tolerance int) Grade {
 
 	for i := range findings {
 		f := &findings[i]
-		best, bestCategory, bestSpan := -1, false, 0
+		best, bestCategory, bestKeyword, bestSpan := -1, false, false, 0
 		for d, defect := range c.Defects {
 			if !overlapsAny(f.Ranges, defect.Ranges, tolerance) {
 				continue
 			}
 			categoryOK := !f.Question && slices.Contains(defect.Categories, f.Category)
-			if !categoryOK && !containsAny(f.text, defect.Keywords) {
+			keywordOK := containsAny(f.text, defect.Keywords)
+			if !categoryOK && !keywordOK {
 				continue
 			}
-			// Prefer a defect whose category the finding names, then the one
-			// with the tightest evidence, which is the more specific label.
+			// Prefer a defect whose category the finding names, then one
+			// whose keywords it uses, then the one with the tightest
+			// evidence, which is the more specific label.
 			span := totalSpan(defect.Ranges)
-			if best < 0 || (categoryOK && !bestCategory) || (categoryOK == bestCategory && span < bestSpan) {
-				best, bestCategory, bestSpan = d, categoryOK, span
+			better := false
+			switch {
+			case best < 0:
+				better = true
+			case categoryOK != bestCategory:
+				better = categoryOK
+			case keywordOK != bestKeyword:
+				better = keywordOK
+			default:
+				better = span < bestSpan
+			}
+			if better {
+				best, bestCategory, bestKeyword, bestSpan = d, categoryOK, keywordOK, span
 			}
 		}
 		if best < 0 {
@@ -120,7 +139,7 @@ func collectFindings(report *schema.Report) []Finding {
 			Title:     issue.Title,
 			Ranges:    evidenceRanges(issue.Evidence),
 			Preflight: slices.Contains(issue.Tags, tagPreflight),
-			text:      strings.ToLower(issue.Title + "\n" + issue.Description + "\n" + issue.Impact + "\n" + issue.Recommendation),
+			text:      matchText(issue.Title + "\n" + issue.Description + "\n" + issue.Impact + "\n" + issue.Recommendation),
 		})
 	}
 	for _, question := range report.Questions {
@@ -130,7 +149,7 @@ func collectFindings(report *schema.Report) []Finding {
 			Severity: question.Severity,
 			Title:    question.Question,
 			Ranges:   evidenceRanges(question.Evidence),
-			text:     strings.ToLower(question.Question + "\n" + question.WhyNeeded),
+			text:     matchText(question.Question + "\n" + question.WhyNeeded),
 		})
 	}
 	return findings
@@ -163,13 +182,26 @@ func totalSpan(ranges []LineRange) int {
 	return span
 }
 
+// containsAny reports whether text, prepared by matchText, contains one of
+// keywords.
 func containsAny(text string, keywords []string) bool {
 	for _, keyword := range keywords {
-		if strings.Contains(text, keyword) {
+		if keyword = matchText(keyword); keyword != "" && strings.Contains(text, keyword) {
 			return true
 		}
 	}
 	return false
+}
+
+// hyphens are the dashes a model may join words with.
+var hyphens = strings.NewReplacer("-", " ", "\u2010", " ", "\u2011", " ", "\u2013", " ", "\u2014", " ")
+
+// matchText prepares text for keyword matching: lowercase, with hyphens and
+// dashes turned into spaces and runs of whitespace collapsed, so that
+// "same-group" matches the keyword "same group" and "at-least-once" matches
+// "at least once". Keywords go through it too.
+func matchText(s string) string {
+	return strings.Join(strings.Fields(hyphens.Replace(strings.ToLower(s))), " ")
 }
 
 func severityRank(severity schema.Severity) int {

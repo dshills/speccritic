@@ -98,21 +98,21 @@ The last full run, on 2026-12-04 with `openai:gpt-6.1-sol` called directly, defa
 | Measure | Result |
 |---|---|
 | Defects found | 69/72 (96%) |
-| CRITICAL defects found and reported as CRITICAL | 49/60 (82%) |
-| Found defects reported at the labeled severity | 58/69 (84%) |
+| CRITICAL defects found and reported as CRITICAL | 50/60 (83%) |
+| Found defects reported at the labeled severity | 59/69 (86%) |
 | Model findings that match a label | 139/174 (80%) |
 | Clean runs that reported a CRITICAL | 1/12 (8%), on `job-queue` |
 | Runs with the verdict the case calls for | 23/24 (96%) |
 | Per review | 1.5 calls, about 3,100 cache-write, 2,800 cache-read and 3,200 output tokens, 59 seconds |
 
-The previous run, on 2026-10-06, gave the same figures within a finding or two, so the corpus fixes since then did not move the headline numbers.
+The figures were regraded after the grader fix described below; before it, one finding was credited to the wrong defect. The previous run, on 2026-10-06, gave the same figures within a finding or two, so the corpus fixes since then did not move the headline numbers.
 
 Known weak spots in this run:
 
 - Three CRITICAL defects were found every time but never rated CRITICAL: `group-ordering-removed`, `code-uniqueness-unstated` and `concurrency-unspecified`. Ordering and invariant defects tend to be rated WARN.
-- The rate limiter's missing key-length bound (`key-unconstrained`, WARN) was found in 1 of 3 runs, and its missing store-failure rule (`store-failure-unspecified`) in 2 of 3.
+- The rate limiter's missing key-length bound (`key-unconstrained`, WARN) was not found in any run. Its missing store-failure rule (`store-failure-unspecified`) was found in all 3.
 - The one clean-spec CRITICAL was a real wording flaw in `job-queue.md`: `jq-redeliver-1` could be read to redeliver a job at once after a `Nack`, while `jq-redeliver-2` waits `2^attempt` seconds. It now applies only when a lease ends with neither `Ack` nor `Nack`, and the `attempt-limit-not-testable` mutation finds the new wording. A rerun of the job-queue cases then raised another real one, that a store outage during a fifth attempt dead-lettered the job although `jq-fail-2` forbids it, so leases now pause during an outage. The final job-queue-only rerun (6 reviews) found no CRITICAL on the clean spec.
-- The grader can credit a finding to the wrong defect. In `job-queue`, a finding about same-group ordering that cites lines next to the `attempt-limit-not-testable` anchors is credited to that defect, because both accept its category and its "same-group" does not match the keyword "same group". `group-ordering-removed` then counts as missed although the model reported it.
+- The grader used to credit some findings to the wrong defect. When a finding's category fit two neighboring defects, it went to the one with the narrower evidence, whatever its words said, and keywords did not match across hyphens. A same-group ordering finding was credited to `attempt-limit-not-testable`, and "Counter-store failures have no defined outcome" to `key-unconstrained`. Keywords now break such ties, and hyphens count as spaces in keywords and findings. The model comparison under "Cheaper models" was graded before this fix, so a model's figures there may be off by a finding or two.
 
 Earlier clean-spec CRITICALs pointed at real gaps that are now fixed: in `export-service.md`, no outcome for failed reads or a checksum mismatch, no definition of a session token, undefined record contents and an over-broad `ex-create-3`; in `job-queue.md`, no way to read the dead-letter queue.
 
