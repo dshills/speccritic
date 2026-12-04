@@ -16,6 +16,7 @@ This document specifies a queue that accepts jobs from producers and delivers th
 - **Payload**: between 1 and 65,536 bytes of opaque data.
 - **Group key**: a string of 1 to 128 bytes. Jobs with the same group key form a group.
 - **Worker**: a process that receives jobs, runs them and acknowledges them.
+- **Operator**: a person or tool that inspects the queue.
 - **Lease**: the 30 seconds after a delivery during which the job is hidden from other workers.
 - **Attempt**: one delivery of a job to a worker.
 - **Receipt**: a string that `Receive` returns with a job and that is unique to one attempt. `Ack` and `Nack` name the attempt they refer to by its receipt.
@@ -23,7 +24,7 @@ This document specifies a queue that accepts jobs from producers and delivers th
 
 ## Interface
 
-The queue exposes four operations:
+The queue exposes five operations:
 
 | Operation | Called by | Result |
 |---|---|---|
@@ -31,6 +32,7 @@ The queue exposes four operations:
 | `Receive()` | worker | The next deliverable job and the receipt of this attempt, or the error `ErrNoJob` when no job is deliverable |
 | `Ack(receipt)` | worker | Nothing, or an error |
 | `Nack(receipt)` | worker | Nothing, or an error |
+| `DeadLetters()` | operator | Every job in the dead-letter queue, or an error |
 
 A job is delivered when `Receive` returns it.
 
@@ -73,11 +75,12 @@ A job returned by `Receive` has these fields:
 - **`jq-redeliver-2`**: A worker reports failure by calling `Nack(receipt)` before the lease of that attempt ends. `Nack` ends the lease at once. After a `Nack` on an attempt numbered 1 to 4, the queue MUST make the job deliverable again `2^attempt` seconds after it accepted the `Nack`, where `attempt` is the number of the attempt that failed.
 - **`jq-redeliver-3`**: When the 5th attempt of a job receives a `Nack` or its lease ends unacknowledged, the queue MUST move the job to the dead-letter queue and MUST NOT deliver it again.
 - **`jq-redeliver-4`**: A job in the dead-letter queue MUST be kept for 14 days and then deleted. Moving a job to the dead-letter queue unblocks later jobs of its group.
+- **`jq-redeliver-5`**: `DeadLetters()` MUST return every job in the dead-letter queue, oldest first. Each has the fields `id`, `group_key` and `payload` as in "Event schema", `attempt` holding the number of its last attempt, and `dead_lettered_at` holding the time it was moved to the dead-letter queue as an RFC 3339 timestamp in UTC. `DeadLetters()` MUST NOT change the dead-letter queue.
 
 ### Consumer failure behavior
 
 - **`jq-fail-1`**: A worker that crashes or loses its connection while holding a job is treated exactly as a worker that did not acknowledge: `jq-redeliver-1` applies.
-- **`jq-fail-2`**: If the job store is unreachable, `Enqueue`, `Receive`, `Ack` and `Nack` MUST return the error `ErrUnavailable` and delivery MUST pause until the store answers again. No job is lost or moved to the dead-letter queue because of the outage.
+- **`jq-fail-2`**: If the job store is unreachable, `Enqueue`, `Receive`, `Ack`, `Nack` and `DeadLetters` MUST return the error `ErrUnavailable` and delivery MUST pause until the store answers again. No job is lost or moved to the dead-letter queue because of the outage.
 
 ## Acceptance criteria
 
