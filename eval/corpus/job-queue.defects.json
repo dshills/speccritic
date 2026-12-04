@@ -67,8 +67,8 @@
           "with": "- **`jq-redeliver-3`**: A job that keeps failing MUST eventually be moved to the dead-letter queue."
         },
         {
-          "find": "If an attempt numbered 1 to 4 is not acknowledged before its lease ends",
-          "replace": "If an attempt is not acknowledged before its lease ends"
+          "find": "If the lease of an attempt numbered 1 to 4 ends",
+          "replace": "If the lease of an attempt ends"
         },
         {
           "find": "After a `Nack` on an attempt numbered 1 to 4, the queue",

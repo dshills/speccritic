@@ -71,7 +71,7 @@ A job returned by `Receive` has these fields:
 
 ### Redelivery and dead-letter behavior
 
-- **`jq-redeliver-1`**: If an attempt numbered 1 to 4 is not acknowledged before its lease ends, the queue MUST make the job deliverable again, and its next delivery is a new attempt.
+- **`jq-redeliver-1`**: If the lease of an attempt numbered 1 to 4 ends with neither `Ack` nor `Nack` called for that attempt, the queue MUST make the job deliverable again at once, and its next delivery is a new attempt. An attempt that receives a `Nack` is handled by `jq-redeliver-2` instead.
 - **`jq-redeliver-2`**: A worker reports failure by calling `Nack(receipt)` before the lease of that attempt ends. `Nack` ends the lease at once. After a `Nack` on an attempt numbered 1 to 4, the queue MUST make the job deliverable again `2^attempt` seconds after it accepted the `Nack`, where `attempt` is the number of the attempt that failed.
 - **`jq-redeliver-3`**: When the 5th attempt of a job receives a `Nack` or its lease ends unacknowledged, the queue MUST move the job to the dead-letter queue and MUST NOT deliver it again.
 - **`jq-redeliver-4`**: A job in the dead-letter queue MUST be kept for 14 days and then deleted. Moving a job to the dead-letter queue unblocks later jobs of its group.
@@ -80,7 +80,7 @@ A job returned by `Receive` has these fields:
 ### Consumer failure behavior
 
 - **`jq-fail-1`**: A worker that crashes or loses its connection while holding a job is treated exactly as a worker that did not acknowledge: `jq-redeliver-1` applies.
-- **`jq-fail-2`**: If the job store is unreachable, `Enqueue`, `Receive`, `Ack`, `Nack` and `DeadLetters` MUST return the error `ErrUnavailable` and delivery MUST pause until the store answers again. No job is lost or moved to the dead-letter queue because of the outage.
+- **`jq-fail-2`**: If the job store is unreachable, `Enqueue`, `Receive`, `Ack`, `Nack` and `DeadLetters` MUST return the error `ErrUnavailable` and delivery MUST pause until the store answers again. Leases pause too: the time left on a lease that has not ended when the store becomes unreachable MUST NOT run down until the store answers again. No job is lost or moved to the dead-letter queue because of the outage.
 
 ## Acceptance criteria
 
