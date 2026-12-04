@@ -93,25 +93,27 @@ A run directory holds `specs/` (what was reviewed), `reports/` (every full repor
 
 ## Reference run
 
-The last full run, on 2026-10-06 with `openai:gpt-6.1-sol`, default effort and 24 reviews, after the severity rubric was tuned and the gaps in `export-service.md` were closed. Compare a new run against it before trusting a change.
+The last full run, on 2026-12-04 with `openai:gpt-6.1-sol` called directly, default effort and 24 reviews, after the gaps in `export-service.md` and `job-queue.md` were closed. Compare a new run against it before trusting a change.
 
 | Measure | Result |
 |---|---|
 | Defects found | 69/72 (96%) |
 | CRITICAL defects found and reported as CRITICAL | 49/60 (82%) |
 | Found defects reported at the labeled severity | 58/69 (84%) |
-| Model findings that match a label | 143/177 (81%) |
-| Clean runs that reported a CRITICAL | 1/12 (8%), on `export-service` |
+| Model findings that match a label | 139/174 (80%) |
+| Clean runs that reported a CRITICAL | 1/12 (8%), on `job-queue` |
 | Runs with the verdict the case calls for | 23/24 (96%) |
-| Per review | 1.6 calls, about 3,100 uncached input, 3,000 cached input and 3,200 output tokens, 57 seconds |
+| Per review | 1.5 calls, about 3,100 cache-write, 2,800 cache-read and 3,200 output tokens, 59 seconds |
+
+The previous run, on 2026-10-06, gave the same figures within a finding or two, so the corpus fixes since then did not move the headline numbers.
 
 Known weak spots in this run:
 
-- The rate limiter's missing key-length bound (`key-unconstrained`, WARN) was not found in any run.
 - Three CRITICAL defects were found every time but never rated CRITICAL: `group-ordering-removed`, `code-uniqueness-unstated` and `concurrency-unspecified`. Ordering and invariant defects tend to be rated WARN.
-- The one clean-spec CRITICAL is a real but minor wording flaw: `ex-create-3` promises that exactly one of two simultaneous requests creates an export, which is false when both are rejected because an export is already running or the daily limit is reached. The other two runs rated it WARN. The requirement has since been reworded to cover only requests that would each succeed alone; an export-service-only rerun (6 reviews) then found no CRITICAL on the clean spec and every seeded defect.
+- The rate limiter's missing key-length bound (`key-unconstrained`, WARN) was found in 1 of 3 runs, and its missing store-failure rule (`store-failure-unspecified`) in 2 of 3.
+- The one clean-spec CRITICAL is a real but minor wording flaw in `job-queue.md`. `jq-redeliver-1` makes a job deliverable again when an attempt's lease ends unacknowledged, and a `Nack` ends the lease at once without an acknowledgement, so the rule can be read to redeliver immediately, while `jq-redeliver-2` waits `2^attempt` seconds. Rewording `jq-redeliver-1` means updating the `attempt-limit-not-testable` mutation, whose edit finds that sentence.
 
-Earlier clean-spec CRITICALs on `export-service.md` pointed at real gaps: no outcome for failed reads or a checksum mismatch, no definition of a session token, and undefined record contents. The spec now covers all three.
+Earlier clean-spec CRITICALs pointed at real gaps that are now fixed: in `export-service.md`, no outcome for failed reads or a checksum mismatch, no definition of a session token, undefined record contents and an over-broad `ex-create-3`; in `job-queue.md`, no way to read the dead-letter queue.
 
 ## Cheaper models
 
