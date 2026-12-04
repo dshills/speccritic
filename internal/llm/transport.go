@@ -51,6 +51,9 @@ func IsTransient(err error) bool {
 type httpResult struct {
 	Status int
 	Body   []byte
+	// Header holds the final response's headers, so a caller that decides
+	// to retry for its own reasons can honor Retry-After.
+	Header http.Header
 	// Retries counts the requests resent because of a transient failure.
 	Retries int
 }
@@ -69,7 +72,7 @@ func postJSON(ctx context.Context, url string, headers map[string]string, body [
 			return result, err
 		}
 		if err == nil && !isTransientStatus(status) {
-			result.Status, result.Body = status, respBody
+			result.Status, result.Body, result.Header = status, respBody, header
 			return result, nil
 		}
 		wait, ok := retryWait(attempt, header)
@@ -77,7 +80,7 @@ func postJSON(ctx context.Context, url string, headers map[string]string, body [
 			if err != nil {
 				return result, &TransientError{Err: fmt.Errorf("HTTP request failed after %d attempt(s): %w", attempt, err)}
 			}
-			result.Status, result.Body = status, respBody
+			result.Status, result.Body, result.Header = status, respBody, header
 			return result, nil
 		}
 		if err := sleepCtx(ctx, wait); err != nil {

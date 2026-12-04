@@ -77,10 +77,11 @@ const (
 	rejectedNothing chatRejection = iota
 	rejectedTokenParameter
 	rejectedSchema
-	// failedInBody marks a failure reported inside a 200 response. The
-	// transport retries only by HTTP status, so a transient one is retried
-	// here.
-	failedInBody
+	// retryHere marks a transient failure the transport does not retry
+	// because its HTTP status alone does not show it is transient: a failure
+	// reported inside a 200 response, or OpenRouter's in-flight credit limit.
+	// It is retried here.
+	retryHere
 )
 
 // chatSettings are the parts of a request that are adjusted when the API
@@ -122,6 +123,24 @@ type chatError struct {
 	Message string          `json:"message"`
 	Type    string          `json:"type"`
 	Code    json.RawMessage `json:"code"`
+	// Metadata carries OpenRouter's details, such as which limit a 402
+	// response hit.
+	Metadata struct {
+		LimitSource string `json:"limit_source"`
+	} `json:"metadata"`
+}
+
+// openrouterInFlightBudget is the limit_source OpenRouter reports when a
+// request was refused only because requests already in progress have
+// reserved the account's remaining credit. Unlike running out of credit, it
+// clears once those requests finish.
+const openrouterInFlightBudget = "openrouter_in_flight_budget"
+
+// inFlightCreditLimit reports whether e is OpenRouter refusing a request
+// because of credit reserved by requests in progress.
+func (e *chatError) inFlightCreditLimit() bool {
+	return e.Metadata.LimitSource == openrouterInFlightBudget ||
+		strings.Contains(strings.ToLower(e.Message), "in-flight requests")
 }
 
 // status returns the HTTP status the error stands for: its numeric code, or
@@ -151,6 +170,9 @@ const (
 )
 
 type chatResponse struct {
+	// header is the HTTP response's headers, kept so a retry made here can
+	// honor Retry-After.
+	header  http.Header
 	Model   string `json:"model"`
 	Choices []struct {
 		Message      chatMessage `json:"message"`
@@ -211,7 +233,7 @@ func completeChat(ctx context.Context, ep chatEndpoint, state *chatState, model 
 
 	var resp chatResponse
 	retries := 0
-	inBodyAttempts := 1
+	localAttempts := 1
 	for {
 		got, rejection, more, err := sendChat(ctx, ep, model, req, settings)
 		retries += more
@@ -226,15 +248,15 @@ func completeChat(ctx context.Context, ep chatEndpoint, state *chatState, model 
 		case rejection == rejectedSchema && settings.schema:
 			settings.schema = false
 			state.noSchema.add(model)
-		case rejection == failedInBody && IsTransient(err) && inBodyAttempts < maxAttempts:
-			wait, ok := retryWait(inBodyAttempts, nil)
+		case rejection == retryHere && IsTransient(err) && localAttempts < maxAttempts:
+			wait, ok := retryWait(localAttempts, got.header)
 			if !ok {
 				return nil, err
 			}
 			if err := sleepCtx(ctx, wait); err != nil {
 				return nil, err
 			}
-			inBodyAttempts++
+			localAttempts++
 			retries++
 		default:
 			return nil, err
@@ -339,12 +361,17 @@ func sendChat(ctx context.Context, ep chatEndpoint, model string, req *Request, 
 		rejection = classifyChatRejection(respStr)
 	}
 
+	resp.header = res.Header
 	if err := json.Unmarshal(res.Body, &resp); err != nil {
 		return resp, rejection, res.Retries, statusError(res.Status, fmt.Errorf("parsing response JSON (HTTP %d, body: %s): %w", res.Status, truncate(respStr, 200), err))
 	}
 	if res.Status != http.StatusOK {
 		if resp.Error != nil {
-			return resp, rejection, res.Retries, statusError(res.Status, fmt.Errorf("%s: %s", ep.name, resp.Error.describe()))
+			failure := fmt.Errorf("%s: %s", ep.name, resp.Error.describe())
+			if res.Status == http.StatusPaymentRequired && resp.Error.inFlightCreditLimit() {
+				return resp, retryHere, res.Retries, &TransientError{Err: failure}
+			}
+			return resp, rejection, res.Retries, statusError(res.Status, failure)
 		}
 		return resp, rejection, res.Retries, statusError(res.Status, fmt.Errorf("%s: HTTP %d: %s", ep.name, res.Status, truncate(respStr, 200)))
 	}
@@ -353,7 +380,7 @@ func sendChat(ctx context.Context, ep chatEndpoint, model string, req *Request, 
 	// says whether it is worth retrying.
 	if failure := resp.failure(); failure != nil {
 		status := failure.status(http.StatusBadGateway)
-		rejection = failedInBody
+		rejection = retryHere
 		// A rejected setting reported this way gets the same fallback as one
 		// reported with HTTP 400.
 		if status == http.StatusBadRequest {
@@ -361,7 +388,11 @@ func sendChat(ctx context.Context, ep chatEndpoint, model string, req *Request, 
 				rejection = r
 			}
 		}
-		return resp, rejection, res.Retries, statusError(status, fmt.Errorf("%s: %s (code %d)", ep.name, failure.describe(), status))
+		err := fmt.Errorf("%s: %s (code %d)", ep.name, failure.describe(), status)
+		if status == http.StatusPaymentRequired && failure.inFlightCreditLimit() {
+			return resp, retryHere, res.Retries, &TransientError{Err: err}
+		}
+		return resp, rejection, res.Retries, statusError(status, err)
 	}
 	return resp, rejectedNothing, res.Retries, nil
 }

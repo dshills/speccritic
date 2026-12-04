@@ -254,3 +254,82 @@ func TestListModelsOpenRouter(t *testing.T) {
 		t.Fatalf("models = %#v, want the two text models that take JSON", models)
 	}
 }
+
+// OpenRouter refuses a request with 402 both when the account is out of
+// credit and when credit is only reserved by requests still in progress. The
+// second clears by itself, so it is retried, honoring Retry-After; the first
+// is not.
+func TestOpenRouterComplete_InFlightCreditLimitIsRetried(t *testing.T) {
+	fastRetries(t)
+	type reply struct {
+		status     int
+		retryAfter string
+		body       string
+	}
+	ok := reply{http.StatusOK, "", `{"model":"deepseek/deepseek-v4-pro-0813","choices":[{"message":{"role":"assistant","content":"{}"},"finish_reason":"stop"}]}`}
+	inFlight := reply{http.StatusPaymentRequired, "0", `{"error":{"code":402,"message":"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.","metadata":{"limit_source":"openrouter_in_flight_budget"}}}`}
+	inFlightNoMetadata := reply{http.StatusPaymentRequired, "", `{"error":{"code":402,"message":"This request would exceed your available credits given your current in-flight requests."}}`}
+	outOfCredit := reply{http.StatusPaymentRequired, "", `{"error":{"code":402,"message":"Insufficient credits. Add more using https://openrouter.ai/settings/credits"}}`}
+
+	serve := func(t *testing.T, replies ...reply) *int {
+		t.Helper()
+		calls := new(int)
+		var mu sync.Mutex
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			*calls++
+			rp := replies[min(*calls, len(replies))-1]
+			mu.Unlock()
+			if rp.retryAfter != "" {
+				w.Header().Set("Retry-After", rp.retryAfter)
+			}
+			w.WriteHeader(rp.status)
+			_, _ = w.Write([]byte(rp.body))
+		}))
+		t.Cleanup(srv.Close)
+		original := OpenRouterAPIURL()
+		SetOpenRouterAPIURL(srv.URL)
+		t.Cleanup(func() { SetOpenRouterAPIURL(original) })
+		return calls
+	}
+	provider := &openrouterProvider{model: "deepseek/deepseek-v4-pro-0813", apiKey: "or-key"}
+
+	t.Run("in-flight limit, then success", func(t *testing.T) {
+		calls := serve(t, inFlight, inFlightNoMetadata, ok)
+		resp, err := provider.Complete(context.Background(), openrouterRequest())
+		if err != nil {
+			t.Fatalf("Complete: %v", err)
+		}
+		if *calls != 3 || resp.Retries != 2 {
+			t.Errorf("requests = %d retries = %d, want 3 and 2", *calls, resp.Retries)
+		}
+	})
+
+	t.Run("in-flight limit reported in a 200 response", func(t *testing.T) {
+		inBody := reply{http.StatusOK, "", `{"error":{"code":402,"message":"This request would exceed your available credits given your current in-flight requests.","metadata":{"limit_source":"openrouter_in_flight_budget"}}}`}
+		calls := serve(t, inBody, ok)
+		resp, err := provider.Complete(context.Background(), openrouterRequest())
+		if err != nil {
+			t.Fatalf("Complete: %v", err)
+		}
+		if *calls != 2 || resp.Retries != 1 {
+			t.Errorf("requests = %d retries = %d, want 2 and 1", *calls, resp.Retries)
+		}
+	})
+
+	t.Run("in-flight limit every time", func(t *testing.T) {
+		calls := serve(t, inFlight)
+		_, err := provider.Complete(context.Background(), openrouterRequest())
+		if !IsTransient(err) || *calls != maxAttempts || !strings.Contains(err.Error(), "in-flight requests") {
+			t.Errorf("err = %v after %d request(s), want a transient error after %d", err, *calls, maxAttempts)
+		}
+	})
+
+	t.Run("out of credit", func(t *testing.T) {
+		calls := serve(t, outOfCredit, ok)
+		_, err := provider.Complete(context.Background(), openrouterRequest())
+		if err == nil || IsTransient(err) || *calls != 1 || !strings.Contains(err.Error(), "Insufficient credits") {
+			t.Errorf("err = %v after %d request(s), want one permanent error", err, *calls)
+		}
+	})
+}
