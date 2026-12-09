@@ -80,6 +80,11 @@ type Result struct {
 func GetTemplate(name string, selectedProfile string) (*Template, error) {
 	if name == "" || name == schema.CompletionTemplateProfile {
 		name = selectedProfile
+		// A combined spec-and-plan document is reviewed as general, and
+		// completes as general too.
+		if name == "combined" {
+			name = schema.CompletionTemplateGeneral
+		}
 	}
 	switch name {
 	case schema.CompletionTemplateGeneral, "":

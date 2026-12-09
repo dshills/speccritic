@@ -25,6 +25,10 @@ type Input struct {
 	Profile           string   `json:"profile"`
 	Strict            bool     `json:"strict"`
 	SeverityThreshold string   `json:"severity_threshold"`
+	// Glossary names the project glossary the review used, if any, and
+	// GlossaryHash identifies its content.
+	Glossary     string `json:"glossary,omitempty"`
+	GlossaryHash string `json:"glossary_hash,omitempty"`
 }
 
 // Summary holds the computed verdict and issue counts.
@@ -51,6 +55,10 @@ type Meta struct {
 	// DroppedFindings counts model findings that failed local validation and
 	// were left out of the report.
 	DroppedFindings int `json:"dropped_findings,omitempty"`
+	// SuppressedFindings counts model findings the profile rules out, such
+	// as SCOPE_LEAK inside the plan section of a combined document. They are
+	// left out of the report and the score.
+	SuppressedFindings int `json:"suppressed_findings,omitempty"`
 	// Usage totals the LLM calls behind this report. It is omitted when the
 	// review made none.
 	Usage *UsageMeta `json:"usage,omitempty"`

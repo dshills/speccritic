@@ -88,6 +88,9 @@ Add a profile when the spec type is known:
 | REST/HTTP service | `--profile backend-api` |
 | Compliance-sensitive, clinical, regulated | `--profile regulated-system` |
 | Event-driven / message-based | `--profile event-driven` |
+| One document holding the spec and its `## Plan` | `--profile combined` |
+
+With `--profile combined`, implementation detail inside the `## Plan` section is not reported as `SCOPE_LEAK`; there is nothing to disposition for the plan. `SCOPE_LEAK` on a requirement outside the plan is still reported, and is worth reading.
 
 For Medara / clinical-trial work, default to:
 
@@ -109,6 +112,8 @@ speccritic check SPEC.md \
 ```
 
 Context files help interpretation. They must not be used to invent requirements missing from the spec.
+
+A project glossary at `.speccritic/glossary.md` (found from the spec's directory up to the repository root) defines terms for every spec, so they are not reported as undefined acronyms or inconsistent terminology. When a `TERMINOLOGY_INCONSISTENT` "acronym used without definition" warning names project vocabulary, add the term to the glossary instead of dispositioning it; then it stops for every later spec. `input.glossary` in the report shows which glossary was used. Requirement ids and ticket keys used as a series (`R1` with `R2`, `AHR-610` with `AHR-611`) and text in `inline code` are not reported as acronyms; a lone keyed id such as `FB-000056` is, until its prefix is in the glossary.
 
 Add `--patches off` when the loop applies `recommendation` text and never reads `.patches`. The model then writes no patches, which saves output tokens and time on every run. Completion patches are not affected.
 

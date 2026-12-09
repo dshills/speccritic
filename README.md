@@ -254,6 +254,8 @@ Suppress a known deterministic false positive with `--preflight-ignore`:
 speccritic check SPEC.md --preflight-ignore PREFLIGHT-ACRONYM-001
 ```
 
+The acronym rule (`PREFLIGHT-ACRONYM-001`) reads prose only. It skips text in `inline code` and fenced code blocks, capitalized file names such as `README.md`, and identifiers the spec uses as a series: a prefix that appears with at least two numbers, as `R1` and `R2`, `AC1` and `AC3`, or `AHR-610` and `AHR-611`. A token with digits that appears with only one number, such as `SHA256` or a lone `FB-000056`, is checked like any acronym; define its prefix in the project glossary (for example `**FB-NNNNNN**`) to stop that. The rule goes by spelling alone, so two numbered acronyms that share a prefix, such as `SHA256` and `SHA512`, also count as a series and are not reported. Inside a block quote, a heading or list item is not split from the lines after it, so an unclosed backtick there can hide an acronym in the following quoted lines. Terms defined in the spec, in a glossary section of it, or in the [project glossary](#project-glossary) count as defined.
+
 Useful preflight behavior:
 
 - Redaction still runs before any prompt is built.
@@ -431,7 +433,7 @@ speccritic check <spec-file> [flags]
 |------|---------|-------------|
 | `--format` | `json` | Output format: `json` or `md` |
 | `--out` | (stdout) | Write output to file |
-| `--profile` | `general` | Evaluation profile (see [Profiles](#profiles)) |
+| `--profile` | `general` | Evaluation profile: `general`, `backend-api`, `regulated-system`, `event-driven` or `combined` (see [Profiles](#profiles)) |
 | `--context` | (none) | Context file paths; can be repeated |
 | `--strict` | `false` | Treat all unstated behavior as ambiguous |
 | `--fail-on` | (none) | Exit 2 if verdict meets or exceeds the threshold; valid values are case-sensitive `VALID_WITH_GAPS` or `INVALID` |
@@ -443,6 +445,8 @@ speccritic check <spec-file> [flags]
 | `--structured-output` | `auto` | `auto` has the provider enforce the review JSON schema where the model allows it; `off` only describes the schema in the prompt |
 | `--verify` | `auto` | Give each CRITICAL finding from the model a second look before it decides the verdict: `auto` or `off` |
 | `--patches` | `on` | Ask the model for patches that correct its findings: `on` or `off`. `off` saves the output tokens they cost; completion patches are not affected |
+| `--glossary` | (discovered) | Project glossary file. By default `.speccritic/glossary.md` in the spec's directory or the nearest parent, up to the repository root (see [Project Glossary](#project-glossary)) |
+| `--no-glossary` | `false` | Use no project glossary, even one that would be found |
 | `--no-cache` | `false` | Neither read the review from the [review cache](#model-selection) nor store it there |
 | `--max-tokens` | `16384` | Maximum response tokens per call. A response that still hits the cap is continued, not regenerated: the findings already received are kept and only the rest is requested |
 | `--offline` | `false` | Exit 3 if LLM provider/model env vars are not set (CI enforcement) |
@@ -557,6 +561,19 @@ For event-driven architectures. Requires sections for Event Schema, Delivery Gua
 ```bash
 speccritic check SPEC.md --profile event-driven
 ```
+
+### `combined`
+
+For a document that holds a specification and its implementation plan, under a heading named `Plan` or `Implementation plan` (numbered or not, at any level). It reviews like `general`, with two differences:
+
+- The model is told that the plan section is meant to name files, functions, packages and mechanisms, so implementation detail there is not `SCOPE_LEAK`. Implementation detail in the requirements, outside the plan, still is, and a plan step that contradicts a requirement or does work no requirement asks for is still reported.
+- Any `SCOPE_LEAK` finding the model raises anyway whose evidence lies entirely inside the plan section is left out of the report and the score, and counted in `meta.suppressed_findings`.
+
+```bash
+speccritic check SPEC.md --profile combined
+```
+
+Completion suggestions use the `general` template for this profile. Headings are read as Markdown: ATX (`##`) and setext (underlined) headings count, and headings in code do not. Fenced code blocks count wherever they open, including inside a list item or a block quote; a fence opened inside a block quote is assumed to run until its closing fence, even past the end of the quote.
 
 ## Defect Categories
 
@@ -748,6 +765,31 @@ speccritic check SPEC.md \
 ```
 
 Context is used for reference only—it is never used to infer requirements. Each file is redacted independently before being sent to the LLM.
+
+For terms that every spec in a project shares, use a project glossary instead of passing the same context file each time.
+
+## Project Glossary
+
+A project glossary defines terms once for every spec in a project, so they are not reported as undefined acronyms or inconsistent terminology on each one. Put it at `.speccritic/glossary.md`. SpecCritic looks for that file in the spec's directory and each directory above it, up to the repository root (the first directory that contains `.git`), and uses the nearest one.
+
+Each term is a list item that starts with the term in bold, optionally followed by aliases, then its definition. One entry may name several terms. Other lines are allowed and are shown to the model as written.
+
+```markdown
+# Project glossary
+
+- **AHR**: Animal Health Record, this product.
+- **AHR-NNN**: a Jira ticket.
+- **DOB** (also: date of birth): an animal's date of birth.
+- **Wean date** (also: weaning date, weaned on): the day a piglet leaves the sow.
+- **PDF**, **XLSX**: export formats.
+```
+
+A glossary is used in two places:
+
+- **Preflight** counts every acronym in a term or alias as defined, so `PREFLIGHT-ACRONYM-001` does not fire on it. In `AHR-NNN`, both `AHR` and `NNN` are defined.
+- **The model** sees the glossary in its own block before the context files. It is told to treat each term as defined, and a term and its aliases as one concept rather than inconsistent terminology, and not to review the glossary itself.
+
+`--glossary <file>` (or `SPECCRITIC_GLOSSARY`) names a glossary explicitly, and `--no-glossary` (or `SPECCRITIC_NO_GLOSSARY=true`) uses none. The report names the glossary it used in `input.glossary`, with a hash of its content in `input.glossary_hash`. The glossary is redacted like a context file before the model sees it, and is part of the review cache key, so editing it gets a fresh review. An incremental rerun whose previous report was made with a different glossary, or with none, falls back to a full review, because a glossary changes how every line reads. The web UI does not look for a glossary; library callers pass one with `GlossaryPath` or `GlossaryText`, and `DiscoverGlossary` finds the one the CLI would use.
 
 ## Strict Mode
 

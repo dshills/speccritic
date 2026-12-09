@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/dshills/speccritic/internal/chunk"
 	"github.com/dshills/speccritic/internal/incremental"
 	"github.com/dshills/speccritic/internal/llm"
+	profilepkg "github.com/dshills/speccritic/internal/profile"
 	"github.com/dshills/speccritic/internal/render"
 	"github.com/dshills/speccritic/internal/schema"
 )
@@ -573,9 +575,7 @@ func (s *Server) parseCheckRequest(r *http.Request) (app.CheckRequest, error) {
 	if profile == "" {
 		profile = "general"
 	}
-	switch profile {
-	case "general", "backend-api", "regulated-system", "event-driven":
-	default:
+	if !slices.Contains(profilepkg.Names(), profile) {
 		return app.CheckRequest{}, fmt.Errorf("invalid profile %q", profile)
 	}
 

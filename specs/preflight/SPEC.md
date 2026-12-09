@@ -211,6 +211,13 @@ Rules detect likely undefined acronyms and terms:
 
 The first version may limit this group to all-caps acronyms.
 
+The acronym rule reads prose only. It must not fire on:
+
+- text inside `inline code` (including a code span that continues onto later lines of its paragraph) or a fenced code block,
+- a capitalized file name such as `README.md`,
+- an identifier made of up to four capitals followed by digits, such as `R1`, `AC12` or `D6`, or the prefix of a keyed identifier such as `AHR-610`, when the spec uses that prefix with at least two different numbers (a series); a token seen with one number, such as `SHA256` or a lone `FB-000056`, is still checked,
+- an acronym that appears in a term or alias of the project glossary.
+
 The rule must include a built-in allow-list for common technical acronyms that should not require local definition. The initial allow-list must include at least:
 
 - `API`

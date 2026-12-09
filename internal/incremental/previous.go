@@ -163,6 +163,9 @@ func ValidatePreviousCompatibility(prev *PreviousReport, cfg Config) error {
 	if report.Input.Strict != cfg.Strict {
 		return fmt.Errorf("previous report strict mode %t does not match current strict mode %t", report.Input.Strict, cfg.Strict)
 	}
+	if report.Input.GlossaryHash != cfg.GlossaryHash {
+		return fmt.Errorf("previous report was made with a different project glossary")
+	}
 	if cfg.ProfileHash != "" {
 		if prev.ProfileHash == "" {
 			return fmt.Errorf("previous report profile hash is missing")

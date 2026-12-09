@@ -121,3 +121,15 @@ func assertNoDuplicateHeadings(t *testing.T, tmpl *Template) {
 		seen[section.Heading] = true
 	}
 }
+
+// A combined spec-and-plan document completes as general.
+func TestGetTemplateMapsTheCombinedProfileToGeneral(t *testing.T) {
+	got, err := GetTemplate(schema.CompletionTemplateProfile, "combined")
+	if err != nil {
+		t.Fatalf("GetTemplate: %v", err)
+	}
+	want, _ := GetTemplate(schema.CompletionTemplateGeneral, "")
+	if got.Name != want.Name {
+		t.Fatalf("template = %q, want %q", got.Name, want.Name)
+	}
+}

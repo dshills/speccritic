@@ -6,8 +6,10 @@ import (
 
 	"github.com/dshills/speccritic/internal/app"
 	"github.com/dshills/speccritic/internal/chunk"
+	"github.com/dshills/speccritic/internal/glossary"
 	"github.com/dshills/speccritic/internal/incremental"
 	"github.com/dshills/speccritic/internal/llm"
+	"github.com/dshills/speccritic/internal/profile"
 	"github.com/dshills/speccritic/internal/render"
 	"github.com/dshills/speccritic/internal/review"
 	"github.com/dshills/speccritic/internal/schema"
@@ -34,12 +36,21 @@ const (
 )
 
 type CheckOptions struct {
-	Version           string
-	SpecPath          string
-	SpecName          string
-	SpecText          string
-	ContextPaths      []string
-	ContextDocuments  []ContextDocument
+	Version          string
+	SpecPath         string
+	SpecName         string
+	SpecText         string
+	ContextPaths     []string
+	ContextDocuments []ContextDocument
+	// GlossaryPath names a project glossary whose terms count as defined.
+	// GlossaryText supplies one as text instead, named by GlossaryName. The
+	// library does not look for a glossary on its own; DiscoverGlossary finds
+	// the one the CLI would use.
+	GlossaryPath string
+	GlossaryText string
+	GlossaryName string
+	// Profile is general (the default), backend-api, regulated-system,
+	// event-driven or combined; see ProfileNames.
 	Profile           string
 	Strict            bool
 	SeverityThreshold string
@@ -162,6 +173,9 @@ func Check(ctx context.Context, opts CheckOptions) (*CheckResult, error) {
 		SpecName:                        opts.SpecName,
 		SpecText:                        opts.SpecText,
 		ContextPaths:                    opts.ContextPaths,
+		GlossaryPath:                    opts.GlossaryPath,
+		GlossaryText:                    opts.GlossaryText,
+		GlossaryName:                    opts.GlossaryName,
 		ContextDocuments:                toAppContextDocuments(opts.ContextDocuments),
 		Profile:                         opts.Profile,
 		Strict:                          opts.Strict,
@@ -263,6 +277,18 @@ func ListModels(ctx context.Context, provider string) (ModelsResponse, error) {
 		DefaultModel: llm.DefaultModelForProvider(provider),
 		Models:       models,
 	}, nil
+}
+
+// DiscoverGlossary returns the project glossary the CLI would use for a spec
+// in specDir: .speccritic/glossary.md in that directory or the nearest parent,
+// up to the repository root. It returns "" when there is none.
+func DiscoverGlossary(specDir string) (string, error) {
+	return glossary.Discover(specDir)
+}
+
+// ProfileNames lists the built-in profiles.
+func ProfileNames() []string {
+	return profile.Names()
 }
 
 func IsSupportedProvider(provider string) bool {

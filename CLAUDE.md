@@ -51,7 +51,8 @@ internal/app/         # Check orchestration: the whole data flow below
 internal/spec/        # Spec file reading, line-numbering, section parsing
 internal/context/     # Optional grounding document loading
 internal/redact/      # Secret redaction (keys, tokens, passwords → [REDACTED])
-internal/profile/     # Profile rule loading (general, backend-api, regulated-system, event-driven)
+internal/profile/     # Profile rule loading (general, backend-api, regulated-system, event-driven, combined spec-and-plan)
+internal/glossary/    # Project glossary (.speccritic/glossary.md): parsing and discovery
 internal/preflight/   # Deterministic checks run before any LLM call
 internal/llm/         # Providers (Anthropic, OpenAI, Gemini, OpenRouter), prompts, output schema, transient-error retries, usage meter
 internal/chunk/       # Chunked review of large specs, merge and synthesis
@@ -71,7 +72,7 @@ internal/web/         # Web UI handlers
 ```
 
 **Data flow:**
-1. Read spec + optional context files
+1. Read spec + optional context files + the project glossary (`.speccritic/glossary.md`, found upward from the spec)
 2. Redact secrets (always before any LLM call)
 3. Add line numbers to spec content
 4. Run deterministic preflight; `--preflight-mode only` or a `gate` failure stops here
@@ -92,6 +93,8 @@ speccritic check SPEC.md [flags]
 Key flags: `--format`, `--out`, `--context`, `--profile`, `--strict`, `--fail-on`, `--severity-threshold`, `--patch-out`, `--patches`, `--verify`, `--no-cache`, `--effort`, `--structured-output`, `--max-tokens`, `--chunking`, `--incremental-from`, `--preflight-mode`, `--offline`, `--verbose`, `--debug`. The README lists every flag.
 
 Model selection: `SPECCRITIC_LLM_PROVIDER` and `SPECCRITIC_LLM_MODEL`, or `--llm-provider` and `--llm-model`. Providers are `anthropic` (default model `claude-opus-5-5`, also the default when nothing is set), `openai` (`gpt-6.1-sol`), `gemini` (`gemini-3.8-flash`) and `openrouter` (`openai/gpt-6.1-sol`; any model id containing `/` selects it). No temperature is sent to any provider. `eval/README.md` compares models on the accuracy eval before you change a default.
+
+`--profile combined` reviews a document with a `## Plan` section without reporting SCOPE_LEAK inside the plan. A project glossary at `.speccritic/glossary.md`, found from the spec's directory up to the repository root, defines terms for preflight and the model (`--glossary`, `--no-glossary`).
 
 `speccritic --version` prints the version Go recorded in the binary, which is also the `version` field of every report.
 

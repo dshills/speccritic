@@ -230,3 +230,28 @@ func TestParseMode(t *testing.T) {
 		t.Fatal("expected invalid mode")
 	}
 }
+
+// A previous report made with another project glossary, or with none when
+// one is in use now, cannot be reused: the glossary changes how every line
+// reads, not only the changed ones.
+func TestValidatePreviousCompatibilityRequiresTheSameGlossary(t *testing.T) {
+	prev, err := ParsePreviousReport([]byte(validPreviousReport))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := DefaultConfig()
+	cfg.Profile = "general"
+	cfg.Strict = true
+	cfg.SeverityThreshold = "warn"
+	cfg.ProfileHash = "profile-a"
+	cfg.RedactionConfigHash = "redact-a"
+
+	cfg.GlossaryHash = "sha256:new"
+	if err := ValidatePreviousCompatibility(prev, cfg); err == nil || !strings.Contains(err.Error(), "different project glossary") {
+		t.Fatalf("error = %v, want a glossary mismatch", err)
+	}
+	prev.Report.Input.GlossaryHash = "sha256:new"
+	if err := ValidatePreviousCompatibility(prev, cfg); err != nil {
+		t.Fatalf("same glossary: %v", err)
+	}
+}

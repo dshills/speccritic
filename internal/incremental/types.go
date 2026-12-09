@@ -26,6 +26,10 @@ type Config struct {
 	SeverityThreshold    string
 	ProfileHash          string
 	RedactionConfigHash  string
+	// GlossaryHash identifies the project glossary of the current run, or
+	// is empty when there is none. A previous report made with a different
+	// glossary cannot be reused: the glossary changes how every line reads.
+	GlossaryHash string
 }
 
 // Plan describes the planner's decision for one current spec.

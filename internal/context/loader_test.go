@@ -87,3 +87,16 @@ func TestFormatForPrompt_MultipleFilesOrdered(t *testing.T) {
 		t.Errorf("files not in order: A at %d, B at %d", posA, posB)
 	}
 }
+
+// The project glossary is shown first, in its own block, so the system
+// prompt's glossary rule can name it.
+func TestFormatForPromptPutsTheGlossaryFirst(t *testing.T) {
+	out := FormatForPrompt([]ContextFile{
+		{Path: "docs/api.md", Content: "api notes"},
+		{Path: "/repo/.speccritic/glossary.md", Content: "- **AHR**: product", Glossary: true},
+	})
+	want := "<project_glossary file=\"glossary.md\">\n- **AHR**: product\n</project_glossary>\n<context file=\"api.md\">\napi notes\n</context>\n"
+	if out != want {
+		t.Fatalf("FormatForPrompt =\n%s\nwant\n%s", out, want)
+	}
+}

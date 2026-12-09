@@ -14,6 +14,15 @@ type Profile struct {
 	ForbiddenPhrases []string
 	DomainInvariants []string
 	ExtraCategories  []schema.Category
+	// CombinedFormat marks a document that holds a specification and its
+	// implementation plan. SCOPE_LEAK is not reported inside the plan
+	// section; see PlanSections.
+	CombinedFormat bool
+}
+
+// Names lists the built-in profiles.
+func Names() []string {
+	return []string{"general", "backend-api", "regulated-system", "event-driven", "combined"}
 }
 
 // Get returns the built-in profile for the given name.
@@ -27,14 +36,16 @@ func Get(name string) (*Profile, error) {
 		return regulatedSystem(), nil
 	case "event-driven":
 		return eventDriven(), nil
+	case "combined":
+		return combined(), nil
 	default:
-		return nil, fmt.Errorf("unknown profile %q: valid profiles are general, backend-api, regulated-system, event-driven", name)
+		return nil, fmt.Errorf("unknown profile %q: valid profiles are %s", name, strings.Join(Names(), ", "))
 	}
 }
 
 // FormatRulesForPrompt returns a string suitable for injection into the LLM system prompt.
 func (p *Profile) FormatRulesForPrompt() string {
-	if len(p.DomainInvariants) == 0 && len(p.RequiredSections) == 0 && len(p.ForbiddenPhrases) == 0 {
+	if len(p.DomainInvariants) == 0 && len(p.RequiredSections) == 0 && len(p.ForbiddenPhrases) == 0 && !p.CombinedFormat {
 		return ""
 	}
 
@@ -60,6 +71,12 @@ func (p *Profile) FormatRulesForPrompt() string {
 		for _, inv := range p.DomainInvariants {
 			fmt.Fprintf(&sb, "- %s\n", inv)
 		}
+	}
+
+	if p.CombinedFormat {
+		sb.WriteString("\n")
+		sb.WriteString(combinedFormatRules)
+		sb.WriteString("\n")
 	}
 
 	return sb.String()

@@ -40,6 +40,7 @@ When unsure between two levels, ask whether a team could write the code and its 
 Search before reporting something missing:
 - Before reporting that a term, interface, state, limit or failure behavior is undefined or missing, look for it in the whole specification you are shown and in the context documents: definitions, glossaries, tables, appendices and later sections. Models often miss a definition that sits far from where a term is used
 - If it is defined anywhere, it is not missing. If it is defined in two places that disagree, report a CONTRADICTION citing both
+- A <project_glossary> block, when present, defines terms for every specification in the project. Treat each term in it as defined, and treat a term and the aliases listed with it as one concept, not as inconsistent terminology. Do not review the glossary itself
 - Something the spec explicitly leaves to the implementer is not a defect
 
 Anti-hallucination rules:

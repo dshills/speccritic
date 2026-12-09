@@ -829,3 +829,70 @@ func TestRunCheck_ServesAnUnchangedReviewFromTheCache(t *testing.T) {
 		t.Fatalf("calls = %d cache = %+v, want --no-cache to call the model and leave the cache alone", *calls, fourth.Meta.Cache)
 	}
 }
+
+// The CLI finds .speccritic/glossary.md above the spec, up to the repository
+// root; --no-glossary turns it off and --glossary names another file.
+func TestRunCheck_ProjectGlossary(t *testing.T) {
+	repo := t.TempDir()
+	for _, dir := range []string{".git", ".speccritic", filepath.Join("specs", "AHR-1-thing")} {
+		if err := os.MkdirAll(filepath.Join(repo, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	glossaryPath := filepath.Join(repo, ".speccritic", "glossary.md")
+	if err := os.WriteFile(glossaryPath, []byte("- **FOO**: the fraud observation operator\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	specFile := filepath.Join(repo, "specs", "AHR-1-thing", "SPEC.md")
+	if err := os.WriteFile(specFile, []byte("# Spec\n\n## Requirements\n\nR1: The FOO adapter must store each event.\nR2: Each event must be kept for 7 days.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	run := func(t *testing.T, flags checkFlags) schema.Report {
+		t.Helper()
+		flags.preflight = true
+		flags.preflightMode = "only"
+		flags.out = filepath.Join(t.TempDir(), "out.json")
+		if err := runCheck(specFile, flags); err != nil {
+			var ee *exitErr
+			if !asExitErr(err, &ee) || ee.code != 0 {
+				t.Fatalf("runCheck: %v", err)
+			}
+		}
+		return readJSONReport(t, flags.out)
+	}
+	fooFlagged := func(r schema.Report) bool {
+		for _, issue := range r.Issues {
+			for _, tag := range issue.Tags {
+				if tag == "term:FOO" {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	t.Run("found automatically", func(t *testing.T) {
+		r := run(t, runCheckFlags())
+		if r.Input.Glossary != glossaryPath || fooFlagged(r) {
+			t.Fatalf("glossary = %q, FOO flagged = %v; want the project glossary used", r.Input.Glossary, fooFlagged(r))
+		}
+	})
+	t.Run("--no-glossary", func(t *testing.T) {
+		flags := runCheckFlags()
+		flags.noGlossary = true
+		r := run(t, flags)
+		if r.Input.Glossary != "" || !fooFlagged(r) {
+			t.Fatalf("glossary = %q, FOO flagged = %v; want no glossary", r.Input.Glossary, fooFlagged(r))
+		}
+	})
+	t.Run("--glossary names a missing file", func(t *testing.T) {
+		flags := runCheckFlags()
+		flags.glossary = filepath.Join(repo, "nope.md")
+		err := runCheck(specFile, flags)
+		var ee *exitErr
+		if !asExitErr(err, &ee) || ee.code != 3 {
+			t.Fatalf("err = %v, want exit 3", err)
+		}
+	})
+}

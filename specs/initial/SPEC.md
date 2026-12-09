@@ -76,7 +76,9 @@ Flag	Description
 --format	json (default) or md
 --out	Write output to file instead of stdout
 --context <file>	Optional grounding documents (architecture notes, glossary, constraints)
---profile <name>	Specification profile (default: general)
+--profile <name>	Specification profile: general (default), backend-api, regulated-system, event-driven or combined
+--glossary <file>	Project glossary (also SPECCRITIC_GLOSSARY); default: .speccritic/glossary.md in the spec's directory or the nearest parent, up to the repository root
+--no-glossary	Use no project glossary (also SPECCRITIC_NO_GLOSSARY)
 --strict	Forbid unstated assumptions
 --fail-on <level>	Exit non-zero if verdict ≥ level
 --severity-threshold	Minimum issue severity to emit
@@ -167,7 +169,7 @@ Top-Level Structure
   }
 }
 
-meta.effort records the --effort level when one was set. meta.verification records the second look at CRITICAL findings: status, counts of findings checked, confirmed and downgraded, and each rejected finding with the spec text that answers it. meta.synthesis records, for a chunked review, how many findings synthesis merged and each finding it retracted. meta may also carry two optional fields. dropped_findings counts model findings left out by local validation. usage totals the LLM calls behind the report: calls, repair_calls, continuation_calls, truncated_responses, schema_enforced_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, retried_requests, cost_usd (present only when the provider reports a cost, which only OpenRouter does), call_duration_ms and wall_duration_ms. usage is omitted when the review made no LLM call. version is the SpecCritic version that produced the report, the same string `speccritic --version` prints. meta.cache records the review cache: hit is false for a review that was just stored and true for one served from the cache, with key and stored_at.
+meta.effort records the --effort level when one was set. meta.verification records the second look at CRITICAL findings: status, counts of findings checked, confirmed and downgraded, and each rejected finding with the spec text that answers it. meta.synthesis records, for a chunked review, how many findings synthesis merged and each finding it retracted. meta may also carry two optional fields. dropped_findings counts model findings left out by local validation. suppressed_findings counts model findings the profile rules out, such as SCOPE_LEAK inside the plan section of a combined document. usage totals the LLM calls behind the report: calls, repair_calls, continuation_calls, truncated_responses, schema_enforced_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, retried_requests, cost_usd (present only when the provider reports a cost, which only OpenRouter does), call_duration_ms and wall_duration_ms. usage is omitted when the review made no LLM call. version is the SpecCritic version that produced the report, the same string `speccritic --version` prints. meta.cache records the review cache: hit is false for a review that was just stored and true for one served from the cache, with key and stored_at.
 
 
 ⸻
@@ -292,6 +294,7 @@ Built-In Profiles (v1)
 	•	backend-api
 	•	regulated-system
 	•	event-driven
+	•	combined: general rules, for a document that holds a specification and its implementation plan under a heading named Plan or Implementation plan. SCOPE_LEAK is not reported for implementation detail inside the plan section, and any such finding the model raises is left out and counted in meta.suppressed_findings. SCOPE_LEAK in the requirements is still reported
 	•	(Future) davin-go-spec
 
 Profiles define:
@@ -300,6 +303,14 @@ Profiles define:
 	•	Domain-specific invariants
 
 Profiles are rules, not preferences.
+
+Project Glossary
+	•	A project glossary is a Markdown file at .speccritic/glossary.md, found in the spec's directory or the nearest parent up to the repository root (the first directory holding .git), or named with --glossary
+	•	Each term is a list item starting with one or more bold terms, optionally "(also: …)" aliases, then a definition
+	•	Preflight counts every acronym in a term or alias as defined
+	•	The model sees the redacted glossary in a <project_glossary> block ahead of the context files and is told to treat its terms as defined and a term and its aliases as one concept
+	•	input.glossary names the glossary a review used and input.glossary_hash identifies its content; --no-glossary uses none; web checks never read a glossary from the server's filesystem
+	•	An incremental rerun cannot reuse a previous report made with a different glossary, or with none when one is in use
 
 ⸻
 

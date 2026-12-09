@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/dshills/speccritic/internal/completion"
 	ctxpkg "github.com/dshills/speccritic/internal/context"
 	"github.com/dshills/speccritic/internal/convergence"
+	"github.com/dshills/speccritic/internal/glossary"
 	"github.com/dshills/speccritic/internal/incremental"
 	"github.com/dshills/speccritic/internal/llm"
 	"github.com/dshills/speccritic/internal/patch"
@@ -115,12 +117,22 @@ type ContextDocument struct {
 }
 
 type CheckRequest struct {
-	Version           string
-	SpecPath          string
-	SpecName          string
-	SpecText          string
-	ContextPaths      []string
-	ContextDocuments  []ContextDocument
+	Version          string
+	SpecPath         string
+	SpecName         string
+	SpecText         string
+	ContextPaths     []string
+	ContextDocuments []ContextDocument
+	// GlossaryPath is a project glossary file whose terms count as defined
+	// for this spec. GlossaryText supplies one as text instead, named by
+	// GlossaryName; it is the only form a web check may use.
+	GlossaryPath string
+	GlossaryText string
+	GlossaryName string
+	// glossaryLabel is set by Check to the glossary it loaded, for the
+	// report's input.
+	glossaryLabel     string
+	glossaryHash      string
 	Profile           string
 	Strict            bool
 	SeverityThreshold string
@@ -232,7 +244,17 @@ func (c *Checker) Check(ctx context.Context, req CheckRequest) (*CheckResult, er
 	s.Raw = redact.Redact(s.Raw)
 	redactedSpec := s.Raw != originalRaw
 
-	preflightIssues, preflightOnly, err := runPreflight(s, req, errw)
+	gloss, err := loadGlossary(req)
+	if err != nil {
+		return nil, appError(ErrorInput, err)
+	}
+	if gloss != nil {
+		logVerbose(errw, req.Verbose, "Using project glossary: %s (%d term(s))", gloss.Path, len(gloss.Terms))
+		req.glossaryLabel = gloss.Path
+		req.glossaryHash = gloss.Hash
+	}
+
+	preflightIssues, preflightOnly, err := runPreflight(s, req, gloss.Names(), errw)
 	if err != nil {
 		return nil, appError(ErrorInput, err)
 	}
@@ -261,7 +283,7 @@ func (c *Checker) Check(ctx context.Context, req CheckRequest) (*CheckResult, er
 	modelStr := llmProvider + ":" + llmModel
 
 	logVerbose(errw, req.Verbose, "Loading %d context file(s)", len(req.ContextPaths)+len(req.ContextDocuments))
-	contextFiles, err := loadContext(req)
+	contextFiles, err := loadContext(req, gloss)
 	if err != nil {
 		return nil, appError(ErrorInput, fmt.Errorf("loading context files: %w", err))
 	}
@@ -346,6 +368,7 @@ func (c *Checker) Check(ctx context.Context, req CheckRequest) (*CheckResult, er
 			return nil, appError(ErrorInput, err)
 		}
 		if handled {
+			suppressProfileFindings(req, prof, s, result.Report, errw)
 			c.verifyCriticals(ctx, provider, req, s, result.Report, sysPrompt, specPrefix, longCache, errw)
 			if err := c.applyConvergence(req, result.Report, convergence.CoverageIncremental, errw); err != nil {
 				return nil, appError(ErrorInput, err)
@@ -369,6 +392,7 @@ func (c *Checker) Check(ctx context.Context, req CheckRequest) (*CheckResult, er
 		if err != nil {
 			return nil, appError(ErrorModelOutput, err)
 		}
+		suppressProfileFindings(req, prof, s, report, errw)
 		c.verifyCriticals(ctx, provider, req, s, report, sysPrompt, specPrefix, longCache, errw)
 		c.storeReview(req, cacheKey, report, errw)
 		if err := c.applyConvergence(req, report, convergence.CoverageFull, errw); err != nil {
@@ -398,6 +422,7 @@ func (c *Checker) Check(ctx context.Context, req CheckRequest) (*CheckResult, er
 
 	report = buildReport(req, s, report.Issues, report.Questions, report.Patches, responseModel)
 	report.Meta.DroppedFindings = dropped
+	suppressProfileFindings(req, prof, s, report, errw)
 	c.verifyCriticals(ctx, provider, req, s, report, sysPrompt, specPrefix, longCache, errw)
 	c.storeReview(req, cacheKey, report, errw)
 	if err := c.applyConvergence(req, report, convergence.CoverageFull, errw); err != nil {
@@ -819,6 +844,8 @@ func (c *Checker) checkIncremental(ctx context.Context, provider llm.Provider, r
 		report.Patches = nil
 	}
 	report.Version = req.Version
+	report.Input.Glossary = req.glossaryLabel
+	report.Input.GlossaryHash = req.glossaryHash
 	redactedSpec := s.Raw != originalRaw
 	return &CheckResult{
 		Report:       report,
@@ -1015,7 +1042,7 @@ func (c *Checker) checkChunked(ctx context.Context, provider llm.Provider, req C
 	return report, model, nil
 }
 
-func runPreflight(s *spec.Spec, req CheckRequest, errw io.Writer) ([]schema.Issue, bool, error) {
+func runPreflight(s *spec.Spec, req CheckRequest, definedTerms []string, errw io.Writer) ([]schema.Issue, bool, error) {
 	if !req.Preflight {
 		return nil, false, nil
 	}
@@ -1029,11 +1056,12 @@ func runPreflight(s *spec.Spec, req CheckRequest, errw io.Writer) ([]schema.Issu
 	}
 	logVerbose(errw, req.Verbose, "Running preflight: %s", mode)
 	result, err := preflight.Run(s, preflight.Config{
-		Enabled:   true,
-		Mode:      mode,
-		Profile:   profileName,
-		Strict:    req.Strict,
-		IgnoreIDs: req.PreflightIgnore,
+		Enabled:      true,
+		Mode:         mode,
+		Profile:      profileName,
+		Strict:       req.Strict,
+		IgnoreIDs:    req.PreflightIgnore,
+		DefinedTerms: definedTerms,
 	})
 	if err != nil {
 		return nil, false, err
@@ -1322,6 +1350,8 @@ func buildReport(req CheckRequest, s *spec.Spec, issues []schema.Issue, question
 			SpecFile:          s.Path,
 			SpecHash:          s.Hash,
 			ContextFiles:      req.ContextPaths,
+			Glossary:          req.glossaryLabel,
+			GlossaryHash:      req.glossaryHash,
 			Profile:           req.Profile,
 			Strict:            req.Strict,
 			SeverityThreshold: req.SeverityThreshold,
@@ -1384,6 +1414,9 @@ func validateRequest(req CheckRequest) error {
 		if len(req.ContextPaths) > 0 {
 			return fmt.Errorf("web checks must not use ContextPaths")
 		}
+		if req.GlossaryPath != "" {
+			return fmt.Errorf("web checks must not use GlossaryPath")
+		}
 	}
 	if req.SpecPath == "" && req.SpecText == "" {
 		return fmt.Errorf("spec path or spec text is required")
@@ -1437,6 +1470,7 @@ func incrementalConfigFromRequest(req CheckRequest) incremental.Config {
 	cfg.Profile = req.Profile
 	cfg.Strict = req.Strict
 	cfg.SeverityThreshold = req.SeverityThreshold
+	cfg.GlossaryHash = req.glossaryHash
 	return cfg
 }
 
@@ -1497,10 +1531,13 @@ func loadSpec(req CheckRequest) (*spec.Spec, error) {
 	return spec.LoadText(name, req.SpecText)
 }
 
-func loadContext(req CheckRequest) ([]ctxpkg.ContextFile, error) {
+func loadContext(req CheckRequest, gloss *glossary.Glossary) ([]ctxpkg.ContextFile, error) {
 	files, err := ctxpkg.Load(req.ContextPaths)
 	if err != nil {
 		return nil, err
+	}
+	if gloss != nil {
+		files = append([]ctxpkg.ContextFile{{Path: gloss.Path, Content: gloss.Text, Glossary: true}}, files...)
 	}
 	for i := range files {
 		files[i].Content = redact.Redact(files[i].Content)
@@ -1516,6 +1553,91 @@ func loadContext(req CheckRequest) ([]ctxpkg.ContextFile, error) {
 		})
 	}
 	return files, nil
+}
+
+// loadGlossary reads the request's project glossary, if it has one.
+func loadGlossary(req CheckRequest) (*glossary.Glossary, error) {
+	switch {
+	case req.GlossaryPath != "":
+		return glossary.Load(req.GlossaryPath)
+	case req.GlossaryText != "":
+		name := req.GlossaryName
+		if name == "" {
+			name = "glossary.md"
+		}
+		return glossary.Parse(name, req.GlossaryText), nil
+	}
+	return nil, nil
+}
+
+// suppressProfileFindings removes the model findings the profile rules out
+// and recomputes the summary. In a combined document, a SCOPE_LEAK finding
+// whose evidence lies entirely inside the plan section is the format, not a
+// defect. Preflight findings are never removed.
+func suppressProfileFindings(req CheckRequest, prof *profile.Profile, s *spec.Spec, report *schema.Report, errw io.Writer) {
+	if prof == nil || !prof.CombinedFormat || report == nil {
+		return
+	}
+	plan := profile.PlanSections(spec.Lines(s.Raw))
+	if len(plan) == 0 {
+		return
+	}
+	kept := report.Issues[:0:0]
+	suppressed := 0
+	for _, issue := range report.Issues {
+		if issue.Category == schema.CategoryScopeLeak && !slices.Contains(issue.Tags, preflight.TagPreflight) && evidenceWithin(issue.Evidence, plan) {
+			suppressed++
+			continue
+		}
+		kept = append(kept, issue)
+	}
+	if suppressed == 0 {
+		return
+	}
+	report.Issues = kept
+	report.Meta.SuppressedFindings += suppressed
+	report.Patches = keepPatchesFor(report.Issues, report.Patches)
+	refreshSummary(report)
+	logVerbose(errw, req.Verbose, "Combined format: %d SCOPE_LEAK finding(s) inside the plan section left out", suppressed)
+}
+
+// evidenceWithin reports whether evidence is not empty and every entry of it
+// lies inside one of ranges.
+func evidenceWithin(evidence []schema.Evidence, ranges []profile.LineRange) bool {
+	if len(evidence) == 0 {
+		return false
+	}
+	for _, ev := range evidence {
+		inside := false
+		for _, r := range ranges {
+			if ev.LineStart >= r.Start && ev.LineEnd <= r.End {
+				inside = true
+				break
+			}
+		}
+		if !inside {
+			return false
+		}
+	}
+	return true
+}
+
+// keepPatchesFor drops the patches whose issue is no longer in issues.
+func keepPatchesFor(issues []schema.Issue, patches []schema.Patch) []schema.Patch {
+	if len(patches) == 0 {
+		return patches
+	}
+	ids := make(map[string]bool, len(issues))
+	for _, issue := range issues {
+		ids[issue.ID] = true
+	}
+	kept := patches[:0:0]
+	for _, p := range patches {
+		if ids[p.IssueID] {
+			kept = append(kept, p)
+		}
+	}
+	return kept
 }
 
 func specLabel(req CheckRequest) string {

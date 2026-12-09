@@ -25,6 +25,9 @@ type Config struct {
 	Profile   string
 	Strict    bool
 	IgnoreIDs []string
+	// DefinedTerms are terms defined outside the spec, such as in a project
+	// glossary. Acronyms they contain count as defined.
+	DefinedTerms []string
 }
 
 type Result struct {

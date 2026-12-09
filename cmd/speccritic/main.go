@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/dshills/speccritic/internal/buildinfo"
 	"github.com/dshills/speccritic/internal/chunk"
 	"github.com/dshills/speccritic/internal/convergence"
+	"github.com/dshills/speccritic/internal/glossary"
 	"github.com/dshills/speccritic/internal/incremental"
 	"github.com/dshills/speccritic/internal/llm"
 	"github.com/dshills/speccritic/internal/render"
@@ -56,6 +58,8 @@ type checkFlags struct {
 	verify                          string
 	patches                         string
 	noCache                         bool
+	glossary                        string
+	noGlossary                      bool
 	maxTokens                       int
 	offline                         bool
 	verbose                         bool
@@ -130,7 +134,7 @@ func newCheckCmd() *cobra.Command {
 	f.StringVar(&flags.format, "format", "json", "Output format: json or md")
 	f.StringVar(&flags.out, "out", "", "Write output to file instead of stdout")
 	f.StringArrayVar(&flags.contextFiles, "context", nil, "Context file paths (may be repeated)")
-	f.StringVar(&flags.profileName, "profile", "general", "Specification profile")
+	f.StringVar(&flags.profileName, "profile", "general", "Specification profile: general, backend-api, regulated-system, event-driven, or combined (a spec with a Plan section)")
 	f.BoolVar(&flags.strict, "strict", false, "Enable strict mode (silence = ambiguity)")
 	f.StringVar(&flags.failOn, "fail-on", "", "Exit 2 if verdict >= this level (VALID_WITH_GAPS or INVALID)")
 	f.StringVar(&flags.severityThreshold, "severity-threshold", "info", "Minimum severity to emit: info, warn, or critical")
@@ -146,6 +150,8 @@ func newCheckCmd() *cobra.Command {
 	f.StringVar(&flags.verify, "verify", app.VerifyAuto, "Give each CRITICAL finding a second look before it decides the verdict: auto or off")
 	f.StringVar(&flags.patches, "patches", app.PatchesOn, "Ask the model for patches that correct its findings: on or off")
 	f.BoolVar(&flags.noCache, "no-cache", false, "Neither read the review from the cache nor store it there")
+	f.StringVar(&flags.glossary, "glossary", "", "Project glossary file (default: .speccritic/glossary.md in the spec's directory or a parent, up to the repository root)")
+	f.BoolVar(&flags.noGlossary, "no-glossary", false, "Use no project glossary, even one that would be found")
 	f.IntVar(&flags.maxTokens, "max-tokens", llm.DefaultMaxTokens, "Maximum response tokens")
 	f.BoolVar(&flags.offline, "offline", false, "Exit 3 if LLM provider/model config is not set; use to enforce explicit model config in CI")
 	f.BoolVar(&flags.verbose, "verbose", false, "Print processing steps to stderr")
@@ -183,16 +189,42 @@ func newCheckCmd() *cobra.Command {
 	return checkCmd
 }
 
+// resolveGlossary returns the project glossary to use: none with
+// --no-glossary, the named file with --glossary, and otherwise the one
+// glossary.Discover finds from the spec's directory.
+func resolveGlossary(specPath string, flags checkFlags) (string, error) {
+	switch {
+	case flags.noGlossary:
+		return "", nil
+	case flags.glossary != "":
+		if _, err := os.Stat(flags.glossary); err != nil {
+			return "", fmt.Errorf("glossary: %w", err)
+		}
+		return flags.glossary, nil
+	}
+	path, err := glossary.Discover(filepath.Dir(specPath))
+	if err != nil {
+		return "", fmt.Errorf("looking for a project glossary: %w", err)
+	}
+	return path, nil
+}
+
 func runCheck(specPath string, flags checkFlags) error {
 	// --- Step 1: Validate flags ---
 	if err := validateFlags(flags); err != nil {
 		return codeError(3, "invalid flags: %s", err)
 	}
 
+	glossaryPath, err := resolveGlossary(specPath, flags)
+	if err != nil {
+		return codeError(3, "%s", err)
+	}
+
 	result, err := app.NewChecker().Check(cmdContext(), app.CheckRequest{
 		Version:                         buildinfo.Resolve(version),
 		SpecPath:                        specPath,
 		ContextPaths:                    flags.contextFiles,
+		GlossaryPath:                    glossaryPath,
 		Profile:                         flags.profileName,
 		Strict:                          flags.strict,
 		SeverityThreshold:               flags.severityThreshold,
@@ -533,6 +565,8 @@ func applyEnvDefaults(cmd *cobra.Command, flags *checkFlags) {
 	envStr("patches", "SPECCRITIC_PATCHES", &flags.patches)
 	envBool("verbose", "SPECCRITIC_VERBOSE", &flags.verbose)
 	envBool("no-cache", "SPECCRITIC_NO_CACHE", &flags.noCache)
+	envStr("glossary", "SPECCRITIC_GLOSSARY", &flags.glossary)
+	envBool("no-glossary", "SPECCRITIC_NO_GLOSSARY", &flags.noGlossary)
 	envBool("debug", "SPECCRITIC_DEBUG", &flags.debug)
 	envBool("preflight", "SPECCRITIC_PREFLIGHT", &flags.preflight)
 	envStr("preflight-mode", "SPECCRITIC_PREFLIGHT_MODE", &flags.preflightMode)
